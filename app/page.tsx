@@ -1,0 +1,168 @@
+import Link from "next/link";
+import { auth } from "@/auth";
+import { Button } from "@/components/ui/button";
+import { Trophy, Users, Zap, Globe, ChevronRight, Star } from "lucide-react";
+
+const features = [
+  {
+    icon: Trophy,
+    title: "Full 48-Team Bracket",
+    desc: "Predict all 104 matches — group stage, third-place ranking, and the complete knockout bracket.",
+  },
+  {
+    icon: Users,
+    title: "Private Pools",
+    desc: "Create leagues with friends, family, or coworkers. Custom scoring. Invite codes. Leaderboards.",
+  },
+  {
+    icon: Zap,
+    title: "Live Scoring",
+    desc: "Scores update automatically as official results come in. Track your rank in real time.",
+  },
+  {
+    icon: Globe,
+    title: "2026 Format",
+    desc: "Built for the expanded 48-team format. We handle the best third-place qualification math so you don't have to.",
+  },
+];
+
+const stats = [
+  { label: "Teams", value: "48" },
+  { label: "Groups", value: "12" },
+  { label: "Total Matches", value: "104" },
+  { label: "Third-Place Qualifiers", value: "8" },
+];
+
+export default async function LandingPage() {
+  const session = await auth();
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-white">
+      {/* Hero */}
+      <div className="relative overflow-hidden">
+        {/* Background gradient */}
+        <div className="absolute inset-0 bg-gradient-to-br from-emerald-900/50 via-slate-900 to-slate-900" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-emerald-800/20 via-transparent to-transparent" />
+
+        <nav className="relative z-10 flex items-center justify-between px-6 py-4 max-w-7xl mx-auto">
+          <div className="flex items-center gap-2">
+            <Trophy className="w-6 h-6 text-emerald-400" />
+            <span className="font-bold text-lg">WC Challenge 2026</span>
+          </div>
+          <div className="flex items-center gap-3">
+            {session ? (
+              <Link href="/dashboard">
+                <Button>Go to Dashboard</Button>
+              </Link>
+            ) : (
+              <>
+                <Link href="/login">
+                  <Button variant="ghost" className="text-slate-300 hover:text-white hover:bg-white/10">
+                    Sign in
+                  </Button>
+                </Link>
+                <Link href="/register">
+                  <Button>Get Started Free</Button>
+                </Link>
+              </>
+            )}
+          </div>
+        </nav>
+
+        <div className="relative z-10 max-w-7xl mx-auto px-6 pt-20 pb-32 text-center">
+          {/* Tag */}
+          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-900/60 border border-emerald-700/50 px-4 py-1.5 text-sm text-emerald-300 mb-6">
+            <Star className="w-3 h-3" />
+            2026 FIFA World Cup — June 2026
+          </div>
+
+          <h1 className="text-5xl sm:text-7xl font-black tracking-tight mb-6 leading-none">
+            World Cup
+            <br />
+            <span className="text-emerald-400">Challenge</span>
+          </h1>
+
+          <p className="text-lg sm:text-xl text-slate-300 max-w-2xl mx-auto mb-10">
+            Predict every match of the 2026 FIFA World Cup. 48 teams. 12 groups. 104 matches.
+            Compete globally or in private pools with friends.
+          </p>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <Link href={session ? "/entry/new" : "/register"}>
+              <Button size="lg" className="text-base px-8 h-14">
+                Make Your Picks
+                <ChevronRight className="w-5 h-5" />
+              </Button>
+            </Link>
+            <Link href={session ? "/pool" : "/register"}>
+              <Button size="lg" variant="outline" className="text-base px-8 h-14 bg-transparent border-slate-600 text-slate-300 hover:bg-white/10 hover:text-white">
+                Create a Pool
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Stats bar */}
+      <div className="bg-slate-800 border-y border-slate-700">
+        <div className="max-w-7xl mx-auto px-6 py-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
+            {stats.map((stat) => (
+              <div key={stat.label} className="text-center">
+                <p className="text-3xl font-black text-emerald-400">{stat.value}</p>
+                <p className="text-sm text-slate-400 mt-1">{stat.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Features */}
+      <div className="max-w-7xl mx-auto px-6 py-24">
+        <div className="text-center mb-16">
+          <h2 className="text-3xl sm:text-4xl font-bold mb-4">
+            Built for the real tournament
+          </h2>
+          <p className="text-slate-400 text-lg max-w-xl mx-auto">
+            Most bracket apps aren&apos;t built for the expanded 48-team format. We are.
+          </p>
+        </div>
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {features.map((f) => (
+            <div
+              key={f.title}
+              className="rounded-xl border border-slate-700 bg-slate-800/50 p-6 hover:border-emerald-700/50 transition-colors"
+            >
+              <div className="w-10 h-10 rounded-lg bg-emerald-900/50 flex items-center justify-center mb-4">
+                <f.icon className="w-5 h-5 text-emerald-400" />
+              </div>
+              <h3 className="font-bold text-lg mb-2">{f.title}</h3>
+              <p className="text-slate-400 text-sm leading-relaxed">{f.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* CTA */}
+      <div className="border-t border-slate-800">
+        <div className="max-w-7xl mx-auto px-6 py-20 text-center">
+          <h2 className="text-3xl font-bold mb-4">Ready to play?</h2>
+          <p className="text-slate-400 mb-8">
+            Free to play. No credit card required.
+          </p>
+          <Link href={session ? "/entry/new" : "/register"}>
+            <Button size="lg" className="text-base px-10 h-14">
+              {session ? "Create Your Entry" : "Sign Up Free"}
+              <ChevronRight className="w-5 h-5" />
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      <footer className="border-t border-slate-800 py-8 text-center text-slate-500 text-sm">
+        <p>World Cup Challenge 2026 — Not affiliated with FIFA</p>
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,541 @@
+// World Cup Challenge - Prisma Schema
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// AUTH (NextAuth v5 compatible)
+// ─────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  accounts      Account[]
+  sessions      Session[]
+  entries       Entry[]
+  ownedPools    Pool[]            @relation("PoolOwner")
+  memberships   PoolMembership[]
+  adminRoles    AdminUserRole[]
+  auditLogs     AuditLog[]
+
+  @@index([email])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─────────────────────────────────────────────
+// TOURNAMENT STRUCTURE
+// ─────────────────────────────────────────────
+
+model Tournament {
+  id          String           @id @default(cuid())
+  name        String
+  slug        String           @unique
+  year        Int
+  hostCountry String?
+  logoUrl     String?
+  status      TournamentStatus @default(UPCOMING)
+  groupStageStartsAt DateTime?
+  knockoutStartsAt   DateTime?
+  finalAt            DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  deletedAt   DateTime?
+
+  teams                Team[]
+  groups               Group[]
+  matches              Match[]
+  entries              Entry[]
+  pools                Pool[]
+  leaderboardSnapshots LeaderboardSnapshot[]
+
+  @@index([slug])
+  @@index([status])
+}
+
+enum TournamentStatus {
+  UPCOMING
+  GROUP_STAGE
+  KNOCKOUT
+  COMPLETED
+}
+
+model Team {
+  id            String  @id @default(cuid())
+  tournamentId  String
+  name          String
+  shortName     String
+  flagEmoji     String?
+  flagUrl       String?
+  confederation String?
+  fifaRanking   Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tournament  Tournament  @relation(fields: [tournamentId], references: [id])
+  groupTeams  GroupTeam[]
+  homeMatches Match[]     @relation("HomeTeam")
+  awayMatches Match[]     @relation("AwayTeam")
+
+  @@unique([tournamentId, shortName])
+  @@index([tournamentId])
+}
+
+model Group {
+  id           String   @id @default(cuid())
+  tournamentId String
+  name         String   // "A" through "L"
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tournament  Tournament             @relation(fields: [tournamentId], references: [id])
+  groupTeams  GroupTeam[]
+  matches     Match[]
+  predictions EntryGroupPrediction[]
+
+  @@unique([tournamentId, name])
+  @@index([tournamentId])
+}
+
+model GroupTeam {
+  id      String @id @default(cuid())
+  groupId String
+  teamId  String
+  seed    Int?   // seeding order within group
+
+  // Official results (set by admin)
+  officialPosition     Int?
+  officialPoints       Int?
+  officialGoalsFor     Int?
+  officialGoalsAgainst Int?
+  officialGoalDiff     Int?
+  isEliminated         Boolean @default(false)
+  advancedAs           String? // "WINNER", "RUNNER_UP", "THIRD", "ELIMINATED"
+
+  group Group @relation(fields: [groupId], references: [id])
+  team  Team  @relation(fields: [teamId], references: [id])
+
+  @@unique([groupId, teamId])
+  @@index([groupId])
+  @@index([teamId])
+}
+
+// ─────────────────────────────────────────────
+// MATCHES
+// ─────────────────────────────────────────────
+
+model Match {
+  id           String      @id @default(cuid())
+  tournamentId String
+  groupId      String?
+  round        MatchRound
+  matchNumber  Int
+  scheduledAt  DateTime?
+  locksAt      DateTime?
+  venue        String?
+
+  homeTeamId   String?
+  awayTeamId   String?
+  homeTeamSlot String?  // bracket reference e.g. "1A" or "W(R32-1)"
+  awayTeamSlot String?
+
+  status        MatchStatus @default(SCHEDULED)
+  homeScore     Int?
+  awayScore     Int?
+  homePenalties Int?
+  awayPenalties Int?
+  winnerId      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tournament    Tournament          @relation(fields: [tournamentId], references: [id])
+  group         Group?              @relation(fields: [groupId], references: [id])
+  homeTeam      Team?               @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  awayTeam      Team?               @relation("AwayTeam", fields: [awayTeamId], references: [id])
+  knockoutPicks EntryKnockoutPick[]
+
+  @@index([tournamentId, round])
+  @@index([groupId])
+  @@index([status])
+  @@index([matchNumber])
+}
+
+enum MatchRound {
+  GROUP
+  ROUND_OF_32
+  ROUND_OF_16
+  QUARTERFINAL
+  SEMIFINAL
+  THIRD_PLACE
+  FINAL
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+// ─────────────────────────────────────────────
+// ENTRIES
+// ─────────────────────────────────────────────
+
+model Entry {
+  id           String      @id @default(cuid())
+  tournamentId String
+  userId       String
+  name         String
+  status       EntryStatus @default(DRAFT)
+  isLocked     Boolean     @default(false)
+  lockedAt     DateTime?
+  submittedAt  DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  deletedAt    DateTime?
+
+  // Cached scoring
+  totalScore   Int      @default(0)
+  correctPicks Int      @default(0)
+  maxPossible  Int      @default(0)
+  lastScoredAt DateTime?
+
+  // Tiebreakers
+  tiebreakerFinalScore String?
+  tiebreakerTotalGoals Int?
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id])
+  user       User       @relation(fields: [userId], references: [id])
+
+  groupPredictions   EntryGroupPrediction[]
+  thirdPlaceRankings EntryThirdPlaceRanking[]
+  knockoutPicks      EntryKnockoutPick[]
+  poolEntries        PoolEntry[]
+
+  @@index([tournamentId])
+  @@index([userId])
+  @@index([totalScore])
+}
+
+enum EntryStatus {
+  DRAFT
+  SUBMITTED
+  LOCKED
+}
+
+// User's predicted group standings (Simple Mode: rank 1-4 per group)
+model EntryGroupPrediction {
+  id      String @id @default(cuid())
+  entryId String
+  groupId String
+
+  position1TeamId String?
+  position2TeamId String?
+  position3TeamId String?
+  position4TeamId String?
+
+  // Scoring
+  score       Int @default(0)
+  isScored    Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  entry Entry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  group Group @relation(fields: [groupId], references: [id])
+
+  @@unique([entryId, groupId])
+  @@index([entryId])
+}
+
+// Advanced mode: per-match score predictions
+model EntryGroupMatchPrediction {
+  id        String @id @default(cuid())
+  entryId   String
+  matchId   String
+  homeScore Int?
+  awayScore Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([entryId, matchId])
+  @@index([entryId])
+  @@index([matchId])
+}
+
+// User's ranking of all 12 third-place teams (rank 1-12, top 8 advance)
+model EntryThirdPlaceRanking {
+  id      String @id @default(cuid())
+  entryId String
+  teamId  String
+  rank    Int    // 1 = best, 12 = worst
+
+  entry Entry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, teamId])
+  @@unique([entryId, rank])
+  @@index([entryId])
+}
+
+// User's picks for each knockout match
+model EntryKnockoutPick {
+  id           String  @id @default(cuid())
+  entryId      String
+  matchId      String
+  pickedTeamId String?
+
+  isCorrect    Boolean? // null = not yet scored
+  pointsEarned Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  entry Entry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id])
+
+  @@unique([entryId, matchId])
+  @@index([entryId])
+  @@index([matchId])
+}
+
+// ─────────────────────────────────────────────
+// POOLS
+// ─────────────────────────────────────────────
+
+model Pool {
+  id                String     @id @default(cuid())
+  tournamentId      String
+  ownerId           String
+  name              String
+  description       String?
+  slug              String     @unique
+  isPublic          Boolean    @default(false)
+  inviteCode        String     @unique @default(cuid())
+  maxEntriesPerUser Int        @default(1)
+  allowLateEntries  Boolean    @default(false)
+  status            PoolStatus @default(ACTIVE)
+  lockType          LockType   @default(TOURNAMENT_START)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  deletedAt         DateTime?
+
+  tournament   Tournament       @relation(fields: [tournamentId], references: [id])
+  owner        User             @relation("PoolOwner", fields: [ownerId], references: [id])
+  memberships  PoolMembership[]
+  poolEntries  PoolEntry[]
+  scoringRules ScoringRuleSet?
+  invites      PoolInvite[]
+  leaderboards LeaderboardSnapshot[]
+
+  @@index([tournamentId])
+  @@index([ownerId])
+  @@index([inviteCode])
+  @@index([isPublic])
+}
+
+enum PoolStatus {
+  ACTIVE
+  LOCKED
+  COMPLETED
+  ARCHIVED
+}
+
+enum LockType {
+  TOURNAMENT_START
+  GROUP_STAGE_START
+  PER_MATCH
+  PER_STAGE
+}
+
+model PoolMembership {
+  id       String   @id @default(cuid())
+  poolId   String
+  userId   String
+  role     PoolRole @default(MEMBER)
+  joinedAt DateTime @default(now())
+
+  pool Pool @relation(fields: [poolId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([poolId, userId])
+  @@index([poolId])
+  @@index([userId])
+}
+
+enum PoolRole {
+  MEMBER
+  ADMIN
+  OWNER
+}
+
+model PoolEntry {
+  id       String   @id @default(cuid())
+  poolId   String
+  entryId  String
+  userId   String
+  joinedAt DateTime @default(now())
+
+  poolScore Int  @default(0)
+  poolRank  Int?
+
+  pool  Pool  @relation(fields: [poolId], references: [id])
+  entry Entry @relation(fields: [entryId], references: [id])
+
+  @@unique([poolId, entryId])
+  @@index([poolId])
+  @@index([entryId])
+  @@index([userId])
+}
+
+model PoolInvite {
+  id        String    @id @default(cuid())
+  poolId    String
+  email     String?
+  token     String    @unique @default(cuid())
+  expiresAt DateTime?
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  pool Pool @relation(fields: [poolId], references: [id])
+
+  @@index([poolId])
+  @@index([token])
+}
+
+// ─────────────────────────────────────────────
+// SCORING
+// ─────────────────────────────────────────────
+
+model ScoringRuleSet {
+  id        String  @id @default(cuid())
+  poolId    String? @unique
+  name      String  @default("Default")
+  isDefault Boolean @default(false)
+
+  correctGroupWinner    Int @default(8)
+  correctGroupRunnerUp  Int @default(6)
+  correctGroupThird     Int @default(4)
+  exactGroupOrder       Int @default(10)
+  correctThirdQualifier Int @default(6)
+  correctRoundOf32      Int @default(10)
+  correctRoundOf16      Int @default(20)
+  correctQuarterfinal   Int @default(40)
+  correctSemifinal      Int @default(80)
+  correctThirdPlace     Int @default(40)
+  correctFinal          Int @default(120)
+  championBonus         Int @default(100)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pool Pool? @relation(fields: [poolId], references: [id])
+}
+
+// ─────────────────────────────────────────────
+// LEADERBOARD
+// ─────────────────────────────────────────────
+
+model LeaderboardSnapshot {
+  id           String   @id @default(cuid())
+  tournamentId String
+  poolId       String?
+  data         Json
+  createdAt    DateTime @default(now())
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id])
+  pool       Pool?      @relation(fields: [poolId], references: [id])
+
+  @@index([tournamentId, poolId, createdAt])
+}
+
+// ─────────────────────────────────────────────
+// ADMIN
+// ─────────────────────────────────────────────
+
+model AdminUserRole {
+  id     String    @id @default(cuid())
+  userId String
+  role   AdminRole
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, role])
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  RESULTS_ADMIN
+  POOL_ADMIN
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  oldValue   Json?
+  newValue   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+}
