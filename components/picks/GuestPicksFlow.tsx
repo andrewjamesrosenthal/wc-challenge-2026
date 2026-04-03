@@ -35,6 +35,22 @@ interface GuestState {
 
 const EMPTY: GuestState = { groups: {}, thirdRank: [], bracket: {} };
 
+/** Default state: every group sorted by FIFA ranking, 3rd-place teams also ranked by FIFA ranking */
+function autoRankedState(): GuestState {
+  const groups: Record<string, string[]> = {};
+  for (const g of DEMO_GROUPS) {
+    groups[g.name] = [...g.teams]
+      .sort((a, b) => a.fifaRanking - b.fifaRanking)
+      .map((t) => t.id);
+  }
+  // 3rd-place team from each group (index 2 after sorting), ranked by fifaRanking
+  const thirds = DEMO_GROUPS.map((g) => {
+    const sorted = [...g.teams].sort((a, b) => a.fifaRanking - b.fifaRanking);
+    return sorted[2];
+  }).sort((a, b) => a.fifaRanking - b.fifaRanking).map((t) => t.id);
+  return { groups, thirdRank: thirds, bracket: {} };
+}
+
 // ─── Bracket structure ────────────────────────────────────────────────────────
 
 // Official R32 matchups M73–M88 (index 0–15)
@@ -167,8 +183,10 @@ function useGuestState() {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setState(JSON.parse(raw));
-    } catch {}
+      setState(raw ? JSON.parse(raw) : autoRankedState());
+    } catch {
+      setState(autoRankedState());
+    }
     setLoaded(true);
   }, []);
 
@@ -249,7 +267,7 @@ function useGuestState() {
   }, []);
 
   const reset = useCallback(() => {
-    const next = EMPTY;
+    const next = autoRankedState();
     setState(next);
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
   }, []);
