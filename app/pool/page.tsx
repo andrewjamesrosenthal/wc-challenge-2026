@@ -23,7 +23,7 @@ export default async function PoolsPage() {
             },
           },
           orderBy: { joinedAt: "desc" },
-        })
+        }).catch(() => [])
       : Promise.resolve([]),
 
     prisma.pool.findMany({
@@ -34,7 +34,7 @@ export default async function PoolsPage() {
       },
       orderBy: { createdAt: "desc" },
       take: 20,
-    }),
+    }).catch(() => []),
   ]);
 
   return (

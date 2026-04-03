@@ -1,6 +1,5 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,18 +9,17 @@ import { formatScore } from "@/lib/utils";
 
 export default async function DashboardPage() {
   const session = await auth();
-  if (!session?.user) redirect("/login");
 
   const [entries, memberships, tournament] = await Promise.all([
-    prisma.entry.findMany({
+    session?.user ? prisma.entry.findMany({
       where: { userId: session.user.id, deletedAt: null },
       include: {
         tournament: { select: { name: true, slug: true, status: true } },
         poolEntries: { include: { pool: { select: { name: true, slug: true } } } },
       },
       orderBy: { updatedAt: "desc" },
-    }),
-    prisma.poolMembership.findMany({
+    }).catch(() => []) : Promise.resolve([]),
+    session?.user ? prisma.poolMembership.findMany({
       where: { userId: session.user.id },
       include: {
         pool: {
@@ -31,32 +29,40 @@ export default async function DashboardPage() {
         },
       },
       orderBy: { joinedAt: "desc" },
-    }),
+    }).catch(() => []) : Promise.resolve([]),
     prisma.tournament.findFirst({
       where: { slug: "world-cup-2026", deletedAt: null },
       select: { id: true, name: true, slug: true, status: true, groupStageStartsAt: true },
-    }),
+    }).catch(() => null),
   ]);
 
   const activeEntries = entries.filter((e) => !e.deletedAt);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 w-full">
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            Welcome back, {session.user.name?.split(" ")[0] ?? "Player"}!
+            {session?.user
+              ? `Welcome back, ${session.user.name?.split(" ")[0] ?? "Player"}!`
+              : "World Cup Challenge 2026"}
           </h1>
           <p className="text-slate-500 mt-1">2026 FIFA World Cup Challenge</p>
         </div>
-        {tournament && (
+        {session?.user && tournament && (
           <Link href={`/entry/new?tournamentId=${tournament.id}`}>
             <Button>
               <Plus className="w-4 h-4" />
               New Entry
             </Button>
           </Link>
+        )}
+        {!session?.user && (
+          <div className="flex gap-2">
+            <Link href="/login"><Button variant="outline">Sign In</Button></Link>
+            <Link href="/register"><Button>Get Started Free</Button></Link>
+          </div>
         )}
       </div>
 
@@ -98,14 +104,28 @@ export default async function DashboardPage() {
         <div className="lg:col-span-2">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-slate-900">My Entries</h2>
-            {tournament && (
+            {session?.user && tournament && (
               <Link href={`/entry/new?tournamentId=${tournament.id}`} className="text-sm text-emerald-600 hover:underline">
                 + New Entry
               </Link>
             )}
           </div>
 
-          {activeEntries.length === 0 ? (
+          {!session?.user ? (
+            <Card>
+              <CardContent className="text-center py-12">
+                <Star className="w-12 h-12 mx-auto mb-4 text-slate-300" />
+                <h3 className="font-semibold text-slate-700 mb-2">Sign in to see your entries</h3>
+                <p className="text-slate-500 text-sm mb-6">
+                  Create an account to make your 2026 World Cup predictions.
+                </p>
+                <div className="flex gap-2 justify-center">
+                  <Link href="/login"><Button variant="outline">Sign In</Button></Link>
+                  <Link href="/register"><Button>Get Started Free</Button></Link>
+                </div>
+              </CardContent>
+            </Card>
+          ) : activeEntries.length === 0 ? (
             <Card>
               <CardContent className="text-center py-12">
                 <Star className="w-12 h-12 mx-auto mb-4 text-slate-300" />
@@ -189,12 +209,27 @@ export default async function DashboardPage() {
         <div>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-slate-900">My Pools</h2>
-            <Link href="/pool/new" className="text-sm text-emerald-600 hover:underline">
-              + Create Pool
-            </Link>
+            {session?.user && (
+              <Link href="/pool/new" className="text-sm text-emerald-600 hover:underline">
+                + Create Pool
+              </Link>
+            )}
           </div>
 
-          {memberships.length === 0 ? (
+          {!session?.user ? (
+            <Card>
+              <CardContent className="text-center py-8">
+                <Users className="w-10 h-10 mx-auto mb-3 text-slate-300" />
+                <h3 className="font-semibold text-slate-700 mb-2 text-sm">Sign in to see your pools</h3>
+                <p className="text-slate-500 text-xs mb-4">
+                  Join or create a pool to compete with friends.
+                </p>
+                <Link href="/pool">
+                  <Button size="sm" variant="outline">Browse Public Pools</Button>
+                </Link>
+              </CardContent>
+            </Card>
+          ) : memberships.length === 0 ? (
             <Card>
               <CardContent className="text-center py-8">
                 <Users className="w-10 h-10 mx-auto mb-3 text-slate-300" />

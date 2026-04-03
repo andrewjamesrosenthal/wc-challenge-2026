@@ -25,10 +25,8 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`}>
-      <head>
-        <Script src="https://cdn.tailwindcss.com" strategy="beforeInteractive" />
-      </head>
       <body className="min-h-full bg-slate-50 text-slate-900 flex flex-col">
+        <Script src="https://cdn.tailwindcss.com" strategy="beforeInteractive" />
         <SessionProvider>
           {children}
           <Toaster position="top-right" richColors closeButton />

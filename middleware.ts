@@ -4,17 +4,22 @@ import { NextResponse } from "next/server";
 export default auth((req) => {
   const { pathname } = req.nextUrl;
 
-  // Protected routes
+  // Only require auth for write/action routes — browsing is public
   const protectedPaths = [
-    "/dashboard",
-    "/entry",
-    "/pool",
-    "/compare",
+    "/entry/new",
+    "/entry/edit",
+    "/pool/create",
+    "/pool/join",
     "/profile",
     "/admin",
   ];
 
-  const isProtected = protectedPaths.some((p) => pathname.startsWith(p));
+  // Also protect any entry edit page: /entry/[id]/edit
+  const isEntryEdit = /^\/entry\/[^/]+\/edit/.test(pathname);
+
+  const isProtected =
+    isEntryEdit ||
+    protectedPaths.some((p) => pathname.startsWith(p));
 
   if (isProtected && !req.auth) {
     const loginUrl = new URL("/login", req.url);

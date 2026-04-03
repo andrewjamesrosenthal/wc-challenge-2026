@@ -34,8 +34,7 @@ export function Navbar() {
 
           {/* Desktop nav */}
           <div className="hidden md:flex items-center gap-1">
-            {session &&
-              NAV_LINKS.map((link) => (
+            {NAV_LINKS.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
