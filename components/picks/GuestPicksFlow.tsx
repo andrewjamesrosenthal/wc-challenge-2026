@@ -294,8 +294,8 @@ function SortableTeamRow({ team, position }: { team: DemoTeam; position: number 
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "flex items-center gap-2 px-2.5 py-2 rounded-lg border select-none transition-all",
-        isDragging ? "shadow-xl border-emerald-400 bg-slate-700 z-50 opacity-95" :
-        position <= 2 ? "border-emerald-700/30 bg-emerald-950/30" :
+        isDragging ? "shadow-xl border-amber-400 bg-slate-700 z-50 opacity-95" :
+        position <= 2 ? "border-green-700/30 bg-green-950/30" :
         "border-slate-700/30 bg-slate-800/40",
       )}
     >
@@ -312,7 +312,7 @@ function SortableTeamRow({ team, position }: { team: DemoTeam; position: number 
         {team.shortName}
       </span>
       {position === 1 && <span className="text-[9px] font-black text-yellow-400">1ST</span>}
-      {position === 2 && <span className="text-[9px] font-black text-emerald-400">ADV</span>}
+      {position === 2 && <span className="text-[9px] font-black text-green-400">ADV</span>}
       {position === 3 && <span className="text-[9px] font-black text-amber-400">3RD</span>}
     </div>
   );
@@ -342,19 +342,19 @@ function GroupCard({ group, orderedIds, onReorder }: {
   return (
     <div className={cn(
       "rounded-xl border overflow-hidden transition-all",
-      done ? "border-emerald-600/50" : "border-slate-700/40",
+      done ? "border-green-600/50" : "border-slate-700/40",
     )}>
-      <div className={cn("flex items-center justify-between px-3 py-2", done ? "bg-emerald-900/50" : "bg-slate-800")}>
+      <div className={cn("flex items-center justify-between px-3 py-2", done ? "bg-green-900/40" : "bg-blue-950/60")}>
         <div className="flex items-center gap-2">
           <div className={cn(
             "w-6 h-6 rounded-full flex items-center justify-center text-xs font-black",
-            done ? "bg-emerald-400 text-emerald-900" : "bg-slate-600 text-white",
+            done ? "bg-amber-400 text-amber-900" : "bg-slate-600 text-white",
           )}>{group.name}</div>
           <span className="text-white text-sm font-bold">Group {group.name}</span>
         </div>
-        {done && <Check className="w-4 h-4 text-emerald-400" />}
+        {done && <Check className="w-4 h-4 text-green-400" />}
       </div>
-      <div className="p-2 bg-slate-900/80 space-y-1">
+      <div className="p-2 bg-[#060d1f]/90 space-y-1">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={teams.map(t => t.id)} strategy={verticalListSortingStrategy}>
             {teams.map((t, i) => <SortableTeamRow key={t.id} team={t} position={i + 1} />)}
@@ -379,8 +379,8 @@ function SortableThirdRow({ team, rank }: { team: DemoTeam; rank: number }) {
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         "flex items-center gap-3 px-3 py-2.5 rounded-lg border select-none transition-all",
-        isDragging ? "shadow-xl border-emerald-400 bg-slate-700 z-50" :
-        advances ? "border-emerald-700/30 bg-emerald-950/30" : "border-slate-700/20 bg-slate-800/20 opacity-50",
+        isDragging ? "shadow-xl border-amber-400 bg-slate-700 z-50" :
+        advances ? "border-green-700/30 bg-green-950/30" : "border-slate-700/20 bg-slate-800/20 opacity-50",
       )}
     >
       <button {...attributes} {...listeners}
@@ -390,7 +390,7 @@ function SortableThirdRow({ team, rank }: { team: DemoTeam; rank: number }) {
       <div className={cn(
         "w-6 h-6 rounded-full flex items-center justify-center text-xs font-black flex-shrink-0 border",
         advances
-          ? rank <= 3 ? "bg-yellow-400 text-yellow-900 border-yellow-300" : "bg-emerald-700 text-emerald-100 border-emerald-500"
+          ? rank <= 3 ? "bg-amber-400 text-amber-900 border-amber-300" : "bg-green-700 text-green-100 border-green-500"
           : "bg-slate-800 text-slate-500 border-slate-700",
       )}>{rank}</div>
       <span className="text-xl leading-none flex-shrink-0">{team.flagEmoji}</span>
@@ -399,7 +399,7 @@ function SortableThirdRow({ team, rank }: { team: DemoTeam; rank: number }) {
         <p className="text-[10px] text-slate-500">{team.shortName} · 3rd place</p>
       </div>
       {advances
-        ? <span className="text-[10px] font-black text-emerald-400 bg-emerald-900/50 px-2 py-0.5 rounded-full flex-shrink-0">ADVANCES</span>
+        ? <span className="text-[10px] font-black text-green-400 bg-green-900/50 px-2 py-0.5 rounded-full flex-shrink-0">ADVANCES</span>
         : <span className="text-[10px] font-black text-slate-600 flex-shrink-0">OUT</span>
       }
     </div>
@@ -427,7 +427,7 @@ function ThirdPlaceRanker({ thirdRank, onReorder }: {
 
   return (
     <div className="rounded-xl border border-slate-700/40 overflow-hidden">
-      <div className="bg-slate-800 px-4 py-3 border-b border-slate-700/40">
+      <div className="bg-blue-950/70 px-4 py-3 border-b border-slate-700/40">
         <h3 className="text-white font-bold text-sm">Rank the 12 Third-Place Teams</h3>
         <p className="text-slate-400 text-xs mt-0.5">Drag to rank · Top 8 advance to the bracket</p>
       </div>
@@ -436,9 +436,9 @@ function ThirdPlaceRanker({ thirdRank, onReorder }: {
         {/* Advances zone */}
         <div className="p-3 space-y-1.5">
           <div className="flex items-center gap-2 mb-2">
-            <div className="h-px flex-1 bg-emerald-700/30" />
-            <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest px-2">Top 8 Advance</span>
-            <div className="h-px flex-1 bg-emerald-700/30" />
+            <div className="h-px flex-1 bg-green-700/30" />
+            <span className="text-[10px] font-black text-green-400 uppercase tracking-widest px-2">Top 8 Advance</span>
+            <div className="h-px flex-1 bg-green-700/30" />
           </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={teams.map(t => t.id)} strategy={verticalListSortingStrategy}>
@@ -501,7 +501,7 @@ function BracketMatchCard({ roundKey, matchIdx, state, onPick, cellHeight }: {
     <div className="flex items-center justify-center" style={{ height: cellHeight }}>
       <div className={cn(
         "w-44 rounded-lg border overflow-hidden transition-all",
-        pickedId ? "border-emerald-600/50 shadow-lg shadow-emerald-900/20" : "border-slate-700/40",
+        pickedId ? "border-amber-500/50 shadow-lg shadow-amber-900/20" : "border-slate-700/40",
         !homeId && !awayId && !homeIs3rd && !awayIs3rd ? "opacity-25" : "",
       )}>
         {sides.map(({ team, id, is3rd }, i) => {
@@ -515,7 +515,7 @@ function BracketMatchCard({ roundKey, matchIdx, state, onPick, cellHeight }: {
               className={cn(
                 "w-full flex items-center gap-2 px-2.5 py-2.5 text-left transition-all",
                 i === 0 ? "border-b border-slate-700/30" : "",
-                isPicked ? "bg-emerald-900/60" :
+                isPicked ? "bg-amber-950/70" :
                 is3rd ? "bg-slate-900/30 cursor-default" :
                 otherPicked ? "bg-slate-900/60 opacity-25" :
                 id ? "bg-slate-800/70 hover:bg-slate-700/70 cursor-pointer" :
@@ -527,13 +527,13 @@ function BracketMatchCard({ roundKey, matchIdx, state, onPick, cellHeight }: {
               </span>
               <span className={cn(
                 "flex-1 text-[11px] font-bold truncate",
-                isPicked ? "text-emerald-300" :
+                isPicked ? "text-amber-300" :
                 is3rd ? "text-slate-600 italic" :
                 id ? "text-slate-200" : "text-slate-600 italic",
               )}>
                 {is3rd ? "Best 3rd" : team?.shortName ?? "TBD"}
               </span>
-              {isPicked && <Check className="w-3 h-3 text-emerald-400 flex-shrink-0" />}
+              {isPicked && <Check className="w-3 h-3 text-amber-400 flex-shrink-0" />}
             </button>
           );
         })}
@@ -560,19 +560,19 @@ function SaveCTA({ groupsDone, thirdRankDone, champion }: {
     <div className={cn(
       "rounded-2xl border p-6 text-center transition-all duration-500",
       ready
-        ? "border-emerald-500/60 bg-gradient-to-b from-emerald-950/80 to-slate-900 shadow-2xl shadow-emerald-900/40"
-        : "border-slate-700/40 bg-slate-900/40",
+        ? "border-amber-500/60 bg-gradient-to-b from-amber-950/60 to-[#060d1f] shadow-2xl shadow-amber-900/30"
+        : "border-slate-700/40 bg-blue-950/30",
     )}>
       {ready ? (
         <>
           <div className="text-5xl mb-3">{championTeam?.flagEmoji ?? "🏆"}</div>
           <h3 className="text-2xl font-black text-white mb-1">Your picks are done!</h3>
-          {championTeam && <p className="text-emerald-400 font-bold mb-4">{championTeam.name} to win it all</p>}
+          {championTeam && <p className="text-amber-400 font-bold mb-4">{championTeam.name} to win it all</p>}
           <p className="text-slate-400 mb-6 text-sm max-w-sm mx-auto">
             Create a free account to lock them in, join pools, and track your score live.
           </p>
           <Link href="/register?intent=save-picks">
-            <button className="inline-flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-white font-black text-lg px-10 py-4 rounded-xl transition-all shadow-lg shadow-emerald-900/50 hover:scale-[1.02] active:scale-[0.98]">
+            <button className="inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-900 font-black text-lg px-10 py-4 rounded-xl transition-all shadow-lg shadow-amber-900/50 hover:scale-[1.02] active:scale-[0.98]">
               <Trophy className="w-5 h-5" />
               Save My Picks — It&apos;s Free
               <ChevronRight className="w-5 h-5" />
@@ -585,22 +585,22 @@ function SaveCTA({ groupsDone, thirdRankDone, champion }: {
           <div className="mb-4">
             <div className="flex items-center justify-between text-sm mb-1.5">
               <span className="text-slate-400 text-sm">Overall progress</span>
-              <span className={cn("font-bold", pct === 100 ? "text-emerald-400" : "text-slate-300")}>{pct}%</span>
+              <span className={cn("font-bold", pct === 100 ? "text-amber-400" : "text-slate-300")}>{pct}%</span>
             </div>
             <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
+              <div className="h-full bg-gradient-to-r from-amber-600 to-yellow-400 rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
             </div>
           </div>
           <div className="flex items-center justify-center gap-6 text-xs text-slate-500">
-            <span className={cn("flex items-center gap-1", groupsDone === total && "text-emerald-400")}>
+            <span className={cn("flex items-center gap-1", groupsDone === total && "text-amber-400")}>
               {groupsDone === total ? <Check className="w-3 h-3" /> : <span className="w-3 h-3 rounded-full border border-slate-600 inline-block" />}
               Groups ({groupsDone}/{total})
             </span>
-            <span className={cn("flex items-center gap-1", thirdRankDone && "text-emerald-400")}>
+            <span className={cn("flex items-center gap-1", thirdRankDone && "text-amber-400")}>
               {thirdRankDone ? <Check className="w-3 h-3" /> : <span className="w-3 h-3 rounded-full border border-slate-600 inline-block" />}
               3rd Place
             </span>
-            <span className={cn("flex items-center gap-1", champion && "text-emerald-400")}>
+            <span className={cn("flex items-center gap-1", champion && "text-amber-400")}>
               {champion ? <Check className="w-3 h-3" /> : <span className="w-3 h-3 rounded-full border border-slate-600 inline-block" />}
               Champion
             </span>
@@ -635,7 +635,7 @@ export function GuestPicksFlow() {
   if (!loaded) {
     return (
       <div className="flex items-center justify-center py-20">
-        <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -658,13 +658,13 @@ export function GuestPicksFlow() {
           <p className="text-slate-400 text-sm mt-1">No sign-in needed · Saves automatically</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-slate-800 rounded-full px-3 py-1.5 border border-slate-700/50">
-            <Star className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="flex items-center gap-1.5 bg-blue-950/80 rounded-full px-3 py-1.5 border border-slate-700/50">
+            <Star className="w-3.5 h-3.5 text-amber-400" />
             <span className="text-sm font-bold text-white">{groupsDone}/12</span>
             <span className="text-slate-400 text-sm">groups</span>
           </div>
           {totalBracketPicks > 0 && (
-            <div className="flex items-center gap-1.5 bg-slate-800 rounded-full px-3 py-1.5 border border-slate-700/50">
+            <div className="flex items-center gap-1.5 bg-blue-950/80 rounded-full px-3 py-1.5 border border-slate-700/50">
               <Trophy className="w-3.5 h-3.5 text-yellow-400" />
               <span className="text-sm font-bold text-white">{totalBracketPicks}</span>
               <span className="text-slate-400 text-sm">picks</span>
@@ -685,12 +685,12 @@ export function GuestPicksFlow() {
             className={cn(
               "px-4 py-3 text-sm font-bold transition-all border-b-2 -mb-px flex items-center gap-1.5",
               tab === key
-                ? "border-emerald-500 text-emerald-400"
+                ? "border-amber-500 text-amber-400"
                 : "border-transparent text-slate-500 hover:text-slate-300",
             )}
           >
             {label}
-            {done && <Check className="w-3.5 h-3.5 text-emerald-400" />}
+            {done && <Check className="w-3.5 h-3.5 text-green-400" />}
           </button>
         ))}
       </div>
