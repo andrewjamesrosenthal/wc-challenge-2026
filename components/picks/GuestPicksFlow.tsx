@@ -1,9 +1,12 @@
 "use client";
 /**
- * GuestPicksFlow — two-step interactive picks for unauthenticated users.
- * Step 1: Rank all 12 groups via drag-and-drop.
- * Step 2: March Madness-style bracket — click to advance teams round by round.
- * Picks auto-save to localStorage. Sign-in is only required to save officially.
+ * GuestPicksFlow — three-step interactive picks for unauthenticated users.
+ * Step 1: Rank all 12 groups (drag-and-drop).
+ * Step 2: Rank the 12 third-place teams — top 8 advance to bracket.
+ * Step 3: March Madness-style bracket (click to advance).
+ *
+ * Smart invalidation: changing a group only resets bracket picks that
+ * are directly affected by the teams that changed positions.
  */
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -16,41 +19,46 @@ import {
   useSortable, verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Trophy, ChevronRight, Flame, Check, GripVertical, Star } from "lucide-react";
+import { Trophy, ChevronRight, Flame, Check, GripVertical, Star, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DEMO_GROUPS, getTeamById, type DemoTeam } from "@/lib/demo-teams";
 
-// ── State ──────────────────────────────────────────────────────────────────────
+// ─── State ────────────────────────────────────────────────────────────────────
 
-const STORAGE_KEY = "wcc-2026-picks-v4";
+const STORAGE_KEY = "wcc-2026-picks-v5";
 
 interface GuestState {
-  groups: Record<string, string[]>; // groupName → ordered teamIds [1st,2nd,3rd,4th]
-  bracket: Record<string, string>;  // "r32-0", "r16-3", "qf-1", "sf-0", "final-0" → teamId
+  groups: Record<string, string[]>; // groupName → [1st,2nd,3rd,4th] teamIds
+  thirdRank: string[];              // 12 3rd-place team IDs ranked 1–12; top 8 advance
+  bracket: Record<string, string>; // "r32-0" ... "final-0" → teamId
 }
 
-const EMPTY: GuestState = { groups: {}, bracket: {} };
+const EMPTY: GuestState = { groups: {}, thirdRank: [], bracket: {} };
 
-// Official 2026 WC Round of 32 matchups (M73–M88 in order)
-// "1X"=1st group X, "2X"=2nd group X, "3rd"=best 3rd-place (TBD after group stage)
+// ─── Bracket structure ────────────────────────────────────────────────────────
+
+// Official R32 matchups M73–M88 (index 0–15)
 const R32_SLOTS: [string, string][] = [
-  ["2A", "2B"],  // M73
-  ["1E", "3rd"], // M74
-  ["1F", "2C"],  // M75
-  ["1C", "2F"],  // M76
-  ["1I", "3rd"], // M77
-  ["2E", "2I"],  // M78
-  ["1A", "3rd"], // M79
-  ["1L", "3rd"], // M80
-  ["1D", "3rd"], // M81
-  ["1G", "3rd"], // M82
-  ["2K", "2L"],  // M83
-  ["1H", "2J"],  // M84
-  ["1B", "3rd"], // M85
-  ["1J", "2H"],  // M86
-  ["1K", "3rd"], // M87
-  ["2D", "2G"],  // M88
+  ["2A",  "2B"],   // M73
+  ["1E",  "3rd"],  // M74 — 3rd slot #1
+  ["1F",  "2C"],   // M75
+  ["1C",  "2F"],   // M76
+  ["1I",  "3rd"],  // M77 — 3rd slot #2
+  ["2E",  "2I"],   // M78
+  ["1A",  "3rd"],  // M79 — 3rd slot #3
+  ["1L",  "3rd"],  // M80 — 3rd slot #4
+  ["1D",  "3rd"],  // M81 — 3rd slot #5
+  ["1G",  "3rd"],  // M82 — 3rd slot #6
+  ["2K",  "2L"],   // M83
+  ["1H",  "2J"],   // M84
+  ["1B",  "3rd"],  // M85 — 3rd slot #7
+  ["1J",  "2H"],   // M86
+  ["1K",  "3rd"],  // M87 — 3rd slot #8
+  ["2D",  "2G"],   // M88
 ];
+
+// Which R32 match indices have a 3rd-place slot (in order they appear)
+const THIRD_R32_INDICES = [1, 4, 6, 7, 8, 9, 12, 14]; // M74,77,79,80,81,82,85,87
 
 const ROUNDS = [
   { key: "r32",   label: "Round of 32",   count: 16 },
@@ -67,37 +75,90 @@ const NEXT_ROUND: Record<string, string> = {
   r32: "r16", r16: "qf", qf: "sf", sf: "final",
 };
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
+// ─── Bracket logic helpers ────────────────────────────────────────────────────
 
-function slotToTeam(slot: string, groups: Record<string, string[]>): DemoTeam | null {
-  if (slot === "3rd") return null;
+function resolveGroupSlot(slot: string, groups: Record<string, string[]>): string | null {
   const m = slot.match(/^([12])([A-L])$/);
   if (!m) return null;
   const pos = parseInt(m[1]) - 1;
-  const ids = groups[m[2]] ?? [];
-  return ids[pos] ? (getTeamById(ids[pos]) ?? null) : null;
+  return groups[m[2]]?.[pos] ?? null;
 }
 
-function getMatchTeams(
+function get3rdTeamIdForR32Match(
+  matchIdx: number,
+  thirdRank: string[],
+): string | null {
+  const slotPos = THIRD_R32_INDICES.indexOf(matchIdx);
+  if (slotPos === -1) return null;
+  return thirdRank[slotPos] ?? null;
+}
+
+function getR32TeamIds(
+  matchIdx: number,
+  groups: Record<string, string[]>,
+  thirdRank: string[],
+): [string | null, string | null] {
+  const [h, a] = R32_SLOTS[matchIdx];
+  const resolve = (slot: string) =>
+    slot === "3rd" ? get3rdTeamIdForR32Match(matchIdx, thirdRank) : resolveGroupSlot(slot, groups);
+  return [resolve(h), resolve(a)];
+}
+
+function getMatchIds(
   roundKey: string,
   matchIdx: number,
   state: GuestState,
-): [DemoTeam | null, DemoTeam | null] {
-  if (roundKey === "r32") {
-    const [h, a] = R32_SLOTS[matchIdx];
-    // "3rd" slots are unknown until group stage resolves — return null
-    return [h === "3rd" ? null : slotToTeam(h, state.groups), a === "3rd" ? null : slotToTeam(a, state.groups)];
-  }
+): [string | null, string | null] {
+  if (roundKey === "r32") return getR32TeamIds(matchIdx, state.groups, state.thirdRank);
   const prev = PREV_ROUND[roundKey];
-  const homeId = state.bracket[`${prev}-${matchIdx * 2}`];
-  const awayId = state.bracket[`${prev}-${matchIdx * 2 + 1}`];
   return [
-    homeId ? (getTeamById(homeId) ?? null) : null,
-    awayId ? (getTeamById(awayId) ?? null) : null,
+    state.bracket[`${prev}-${matchIdx * 2}`] ?? null,
+    state.bracket[`${prev}-${matchIdx * 2 + 1}`] ?? null,
   ];
 }
 
-// ── LocalStorage state ─────────────────────────────────────────────────────────
+// ─── Smart bracket invalidation ───────────────────────────────────────────────
+
+function cascadeDelete(result: Record<string, string>, roundKey: string, matchIdx: number) {
+  const nr = NEXT_ROUND[roundKey];
+  if (!nr) return;
+  const ni = Math.floor(matchIdx / 2);
+  const nk = `${nr}-${ni}`;
+  if (result[nk]) { delete result[nk]; cascadeDelete(result, nr, ni); }
+}
+
+/**
+ * For each R32 match index in `affectedR32`, check whether the currently-picked
+ * team is still one of the two valid teams. If not, delete that pick and cascade.
+ */
+function smartInvalidate(
+  bracket: Record<string, string>,
+  affectedR32: Set<number>,
+  groups: Record<string, string[]>,
+  thirdRank: string[],
+): Record<string, string> {
+  const result = { ...bracket };
+  for (const idx of affectedR32) {
+    const pickedId = result[`r32-${idx}`];
+    if (!pickedId) continue;
+    const [hId, aId] = getR32TeamIds(idx, groups, thirdRank);
+    if (pickedId !== hId && pickedId !== aId) {
+      delete result[`r32-${idx}`];
+      cascadeDelete(result, "r32", idx);
+    }
+  }
+  return result;
+}
+
+// ─── Default third-place ranking (groups A→L order) ──────────────────────────
+
+function defaultThirdRank(groups: Record<string, string[]>): string[] {
+  return DEMO_GROUPS
+    .map((g) => groups[g.name]?.[2])
+    .filter(Boolean) as string[];
+}
+
+// ─── localStorage hook ────────────────────────────────────────────────────────
 
 function useGuestState() {
   const [state, setState] = useState<GuestState>(EMPTY);
@@ -111,14 +172,64 @@ function useGuestState() {
     setLoaded(true);
   }, []);
 
-  const save = (next: GuestState) => {
+  const persist = (next: GuestState) => {
     setState(next);
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
   };
 
-  const setGroupOrder = useCallback((groupName: string, ids: string[]) => {
+  const setGroupOrder = useCallback((groupName: string, newIds: string[]) => {
     setState((prev) => {
-      const next = { ...prev, groups: { ...prev.groups, [groupName]: ids }, bracket: {} };
+      const prevIds = prev.groups[groupName] ??
+        DEMO_GROUPS.find((g) => g.name === groupName)!.teams.map((t) => t.id);
+
+      const newGroups = { ...prev.groups, [groupName]: newIds };
+
+      // Which R32 matches are affected by 1st/2nd place changes?
+      const affectedR32 = new Set<number>();
+      R32_SLOTS.forEach(([h, a], i) => {
+        if (h === `1${groupName}` || h === `2${groupName}` ||
+            a === `1${groupName}` || a === `2${groupName}`) {
+          affectedR32.add(i);
+        }
+      });
+
+      // Handle 3rd-place team swap in thirdRank
+      const prevThird = prevIds[2] ?? null;
+      const newThird = newIds[2] ?? null;
+      let newThirdRank = [...prev.thirdRank];
+
+      if (prevThird !== newThird) {
+        if (prevThird && newThirdRank.includes(prevThird)) {
+          // Replace old 3rd-place team with new one at same position
+          newThirdRank = newThirdRank.map((id) => id === prevThird ? newThird! : id);
+        } else if (newThird && !newThirdRank.includes(newThird)) {
+          // New 3rd-place team not yet in rank — append it
+          newThirdRank = [...newThirdRank.filter((id) => id !== prevThird), newThird];
+        }
+        // Re-check which 3rd-place R32 slots changed
+        THIRD_R32_INDICES.forEach((matchIdx, slotPos) => {
+          if (newThirdRank[slotPos] !== prev.thirdRank[slotPos]) {
+            affectedR32.add(matchIdx);
+          }
+        });
+      }
+
+      const newBracket = smartInvalidate(prev.bracket, affectedR32, newGroups, newThirdRank);
+      const next = { groups: newGroups, thirdRank: newThirdRank, bracket: newBracket };
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+
+  const setThirdRank = useCallback((newRank: string[]) => {
+    setState((prev) => {
+      // Find which 3rd-place R32 slots changed
+      const affectedR32 = new Set<number>();
+      THIRD_R32_INDICES.forEach((matchIdx, slotPos) => {
+        if (newRank[slotPos] !== prev.thirdRank[slotPos]) affectedR32.add(matchIdx);
+      });
+      const newBracket = smartInvalidate(prev.bracket, affectedR32, prev.groups, newRank);
+      const next = { ...prev, thirdRank: newRank, bracket: newBracket };
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
       return next;
     });
@@ -126,29 +237,27 @@ function useGuestState() {
 
   const setBracketPick = useCallback((roundKey: string, matchIdx: number, teamId: string) => {
     setState((prev) => {
-      const key = `${roundKey}-${matchIdx}`;
-      const bracket = { ...prev.bracket, [key]: teamId };
-      // Clear all downstream picks from this match
-      const clearDown = (rk: string, mi: number) => {
-        const nr = NEXT_ROUND[rk];
-        if (!nr) return;
-        const ni = Math.floor(mi / 2);
-        const nk = `${nr}-${ni}`;
-        if (bracket[nk]) { delete bracket[nk]; clearDown(nr, ni); }
-      };
-      clearDown(roundKey, matchIdx);
-      const next = { ...prev, bracket };
+      const result = { ...prev.bracket, [`${roundKey}-${matchIdx}`]: teamId };
+      // Clear downstream picks that depended on the previous pick in this slot
+      cascadeDelete(result, roundKey, matchIdx);
+      // Re-add the new pick (cascadeDelete may have removed it if same team picked again)
+      result[`${roundKey}-${matchIdx}`] = teamId;
+      const next = { ...prev, bracket: result };
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
       return next;
     });
   }, []);
 
-  const reset = useCallback(() => save(EMPTY), []);
+  const reset = useCallback(() => {
+    const next = EMPTY;
+    setState(next);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
+  }, []);
 
-  return { state, loaded, setGroupOrder, setBracketPick, reset };
+  return { state, loaded, setGroupOrder, setThirdRank, setBracketPick, reset };
 }
 
-// ── Group Stage ────────────────────────────────────────────────────────────────
+// ─── Group Stage ──────────────────────────────────────────────────────────────
 
 function SortableTeamRow({ team, position }: { team: DemoTeam; position: number }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
@@ -172,28 +281,21 @@ function SortableTeamRow({ team, position }: { team: DemoTeam; position: number 
         "border-slate-700/30 bg-slate-800/40",
       )}
     >
-      <button
-        {...attributes} {...listeners}
-        className="text-slate-500 hover:text-slate-300 cursor-grab active:cursor-grabbing touch-none"
-      >
+      <button {...attributes} {...listeners}
+        className="text-slate-500 hover:text-slate-300 cursor-grab active:cursor-grabbing touch-none">
         <GripVertical className="w-3.5 h-3.5" />
       </button>
       <div className={cn(
         "w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black flex-shrink-0",
         posColors[position - 1],
-      )}>
-        {position}
-      </div>
+      )}>{position}</div>
       <span className="text-lg leading-none">{team.flagEmoji}</span>
-      <span className={cn(
-        "flex-1 text-xs font-bold truncate",
-        position <= 2 ? "text-white" : "text-slate-500",
-      )}>
+      <span className={cn("flex-1 text-xs font-bold truncate", position <= 2 ? "text-white" : "text-slate-500")}>
         {team.shortName}
       </span>
-      {position === 1 && <span className="text-[9px] font-black text-yellow-400 tracking-wide">1ST</span>}
-      {position === 2 && <span className="text-[9px] font-black text-emerald-400 tracking-wide">ADV</span>}
-      {position === 3 && <span className="text-[9px] font-black text-amber-400 tracking-wide">3RD</span>}
+      {position === 1 && <span className="text-[9px] font-black text-yellow-400">1ST</span>}
+      {position === 2 && <span className="text-[9px] font-black text-emerald-400">ADV</span>}
+      {position === 3 && <span className="text-[9px] font-black text-amber-400">3RD</span>}
     </div>
   );
 }
@@ -216,9 +318,7 @@ function GroupCard({ group, orderedIds, onReorder }: {
   function onDragEnd(e: DragEndEvent) {
     const { active, over } = e;
     if (!over || active.id === over.id) return;
-    const oi = teams.findIndex((t) => t.id === active.id);
-    const ni = teams.findIndex((t) => t.id === over.id);
-    onReorder(group.name, arrayMove(teams, oi, ni).map((t) => t.id));
+    onReorder(group.name, arrayMove(teams, teams.findIndex(t => t.id === active.id), teams.findIndex(t => t.id === over.id)).map(t => t.id));
   }
 
   return (
@@ -226,27 +326,20 @@ function GroupCard({ group, orderedIds, onReorder }: {
       "rounded-xl border overflow-hidden transition-all",
       done ? "border-emerald-600/50" : "border-slate-700/40",
     )}>
-      <div className={cn(
-        "flex items-center justify-between px-3 py-2",
-        done ? "bg-emerald-900/50" : "bg-slate-800",
-      )}>
+      <div className={cn("flex items-center justify-between px-3 py-2", done ? "bg-emerald-900/50" : "bg-slate-800")}>
         <div className="flex items-center gap-2">
           <div className={cn(
             "w-6 h-6 rounded-full flex items-center justify-center text-xs font-black",
             done ? "bg-emerald-400 text-emerald-900" : "bg-slate-600 text-white",
-          )}>
-            {group.name}
-          </div>
+          )}>{group.name}</div>
           <span className="text-white text-sm font-bold">Group {group.name}</span>
         </div>
         {done && <Check className="w-4 h-4 text-emerald-400" />}
       </div>
       <div className="p-2 bg-slate-900/80 space-y-1">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={teams.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-            {teams.map((t, i) => (
-              <SortableTeamRow key={t.id} team={t} position={i + 1} />
-            ))}
+          <SortableContext items={teams.map(t => t.id)} strategy={verticalListSortingStrategy}>
+            {teams.map((t, i) => <SortableTeamRow key={t.id} team={t} position={i + 1} />)}
           </SortableContext>
         </DndContext>
       </div>
@@ -254,73 +347,173 @@ function GroupCard({ group, orderedIds, onReorder }: {
   );
 }
 
-// ── Bracket ────────────────────────────────────────────────────────────────────
+// ─── Third Place Ranker ───────────────────────────────────────────────────────
 
-function BracketMatchCard({
-  roundKey, matchIdx, state, onPick, cellHeight,
-}: {
+function SortableThirdRow({ team, rank }: { team: DemoTeam; rank: number }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: team.id });
+
+  const advances = rank <= 8;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn(
+        "flex items-center gap-3 px-3 py-2.5 rounded-lg border select-none transition-all",
+        isDragging ? "shadow-xl border-emerald-400 bg-slate-700 z-50" :
+        advances ? "border-emerald-700/30 bg-emerald-950/30" : "border-slate-700/20 bg-slate-800/20 opacity-50",
+      )}
+    >
+      <button {...attributes} {...listeners}
+        className="text-slate-500 hover:text-slate-300 cursor-grab active:cursor-grabbing touch-none flex-shrink-0">
+        <GripVertical className="w-3.5 h-3.5" />
+      </button>
+      <div className={cn(
+        "w-6 h-6 rounded-full flex items-center justify-center text-xs font-black flex-shrink-0 border",
+        advances
+          ? rank <= 3 ? "bg-yellow-400 text-yellow-900 border-yellow-300" : "bg-emerald-700 text-emerald-100 border-emerald-500"
+          : "bg-slate-800 text-slate-500 border-slate-700",
+      )}>{rank}</div>
+      <span className="text-xl leading-none flex-shrink-0">{team.flagEmoji}</span>
+      <div className="flex-1 min-w-0">
+        <p className={cn("text-sm font-bold truncate", advances ? "text-white" : "text-slate-600")}>{team.name}</p>
+        <p className="text-[10px] text-slate-500">{team.shortName} · 3rd place</p>
+      </div>
+      {advances
+        ? <span className="text-[10px] font-black text-emerald-400 bg-emerald-900/50 px-2 py-0.5 rounded-full flex-shrink-0">ADVANCES</span>
+        : <span className="text-[10px] font-black text-slate-600 flex-shrink-0">OUT</span>
+      }
+    </div>
+  );
+}
+
+function ThirdPlaceRanker({ thirdRank, onReorder }: {
+  thirdRank: string[];
+  onReorder: (newRank: string[]) => void;
+}) {
+  const teams = thirdRank.map(id => getTeamById(id)).filter(Boolean) as DemoTeam[];
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  function onDragEnd(e: DragEndEvent) {
+    const { active, over } = e;
+    if (!over || active.id === over.id) return;
+    const oi = teams.findIndex(t => t.id === active.id);
+    const ni = teams.findIndex(t => t.id === over.id);
+    onReorder(arrayMove(teams, oi, ni).map(t => t.id));
+  }
+
+  return (
+    <div className="rounded-xl border border-slate-700/40 overflow-hidden">
+      <div className="bg-slate-800 px-4 py-3 border-b border-slate-700/40">
+        <h3 className="text-white font-bold text-sm">Rank the 12 Third-Place Teams</h3>
+        <p className="text-slate-400 text-xs mt-0.5">Drag to rank · Top 8 advance to the bracket</p>
+      </div>
+
+      <div className="bg-slate-900/80 divide-y divide-slate-700/20">
+        {/* Advances zone */}
+        <div className="p-3 space-y-1.5">
+          <div className="flex items-center gap-2 mb-2">
+            <div className="h-px flex-1 bg-emerald-700/30" />
+            <span className="text-[10px] font-black text-emerald-500 uppercase tracking-widest px-2">Top 8 Advance</span>
+            <div className="h-px flex-1 bg-emerald-700/30" />
+          </div>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={teams.map(t => t.id)} strategy={verticalListSortingStrategy}>
+              {teams.slice(0, 8).map((t, i) => (
+                <SortableThirdRow key={t.id} team={t} rank={i + 1} />
+              ))}
+            </SortableContext>
+          </DndContext>
+        </div>
+
+        {/* Divider */}
+        <div className="px-4 py-2 bg-red-950/20">
+          <div className="flex items-center gap-2">
+            <div className="h-px flex-1 bg-red-700/40" />
+            <span className="text-[10px] font-black text-red-500 uppercase tracking-widest px-2">Eliminated — Bottom 4</span>
+            <div className="h-px flex-1 bg-red-700/40" />
+          </div>
+        </div>
+
+        {/* Eliminated zone */}
+        <div className="p-3 space-y-1.5">
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={teams.map(t => t.id)} strategy={verticalListSortingStrategy}>
+              {teams.slice(8).map((t, i) => (
+                <SortableThirdRow key={t.id} team={t} rank={i + 9} />
+              ))}
+            </SortableContext>
+          </DndContext>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Bracket ──────────────────────────────────────────────────────────────────
+
+function BracketMatchCard({ roundKey, matchIdx, state, onPick, cellHeight }: {
   roundKey: string;
   matchIdx: number;
   state: GuestState;
   onPick: (round: string, idx: number, teamId: string) => void;
   cellHeight: number;
 }) {
-  const slots = roundKey === "r32" ? R32_SLOTS[matchIdx] : null;
-  const hasThirdSlot = slots ? slots.includes("3rd") : false;
-  const [home, away] = getMatchTeams(roundKey, matchIdx, state);
+  const [homeId, awayId] = getMatchIds(roundKey, matchIdx, state);
+  const homeTeam = homeId ? getTeamById(homeId) : null;
+  const awayTeam = awayId ? getTeamById(awayId) : null;
   const pickedId = state.bracket[`${roundKey}-${matchIdx}`];
 
-  // For R32 matches with a 3rd-place slot, determine which side is "3rd"
-  const homeIs3rd = slots?.[0] === "3rd";
-  const awayIs3rd = slots?.[1] === "3rd";
+  // Determine if a slot is a 3rd-place TBD
+  const slots = roundKey === "r32" ? R32_SLOTS[matchIdx] : null;
+  const homeIs3rd = slots?.[0] === "3rd" && !homeId;
+  const awayIs3rd = slots?.[1] === "3rd" && !awayId;
 
-  const teams: Array<{ team: DemoTeam | null; is3rd: boolean }> = [
-    { team: home, is3rd: homeIs3rd },
-    { team: away, is3rd: awayIs3rd },
+  const sides = [
+    { team: homeTeam, id: homeId, is3rd: homeIs3rd },
+    { team: awayTeam, id: awayId, is3rd: awayIs3rd },
   ];
 
   return (
-    <div
-      className="flex items-center justify-center"
-      style={{ height: cellHeight }}
-    >
+    <div className="flex items-center justify-center" style={{ height: cellHeight }}>
       <div className={cn(
         "w-44 rounded-lg border overflow-hidden transition-all",
         pickedId ? "border-emerald-600/50 shadow-lg shadow-emerald-900/20" : "border-slate-700/40",
-        !home && !away && !hasThirdSlot ? "opacity-30" : "",
+        !homeId && !awayId && !homeIs3rd && !awayIs3rd ? "opacity-25" : "",
       )}>
-        {teams.map(({ team, is3rd }, i) => {
-          const isPicked = !!team && pickedId === team.id;
-          const otherPicked = !!pickedId && !isPicked && !is3rd;
+        {sides.map(({ team, id, is3rd }, i) => {
+          const isPicked = !!id && pickedId === id;
+          const otherPicked = !!pickedId && !isPicked;
           return (
             <button
               key={i}
-              disabled={is3rd || !team}
-              onClick={() => team && !is3rd && onPick(roundKey, matchIdx, team.id)}
+              disabled={is3rd || !id}
+              onClick={() => id && !is3rd && onPick(roundKey, matchIdx, id)}
               className={cn(
                 "w-full flex items-center gap-2 px-2.5 py-2.5 text-left transition-all",
                 i === 0 ? "border-b border-slate-700/30" : "",
-                isPicked
-                  ? "bg-emerald-900/60"
-                  : is3rd
-                    ? "bg-slate-900/40 cursor-default"
-                    : otherPicked
-                      ? "bg-slate-900/60 opacity-30"
-                      : team
-                        ? "bg-slate-800/70 hover:bg-slate-700/70 cursor-pointer"
-                        : "bg-slate-800/30 cursor-default",
+                isPicked ? "bg-emerald-900/60" :
+                is3rd ? "bg-slate-900/30 cursor-default" :
+                otherPicked ? "bg-slate-900/60 opacity-25" :
+                id ? "bg-slate-800/70 hover:bg-slate-700/70 cursor-pointer" :
+                "bg-slate-800/30 cursor-default",
               )}
             >
               <span className="text-base leading-none flex-shrink-0">
-                {is3rd ? "❓" : (team?.flagEmoji ?? "🏳️")}
+                {is3rd ? "❓" : team?.flagEmoji ?? "🏳️"}
               </span>
               <span className={cn(
                 "flex-1 text-[11px] font-bold truncate",
                 isPicked ? "text-emerald-300" :
                 is3rd ? "text-slate-600 italic" :
-                team ? "text-slate-200" : "text-slate-600 italic",
+                id ? "text-slate-200" : "text-slate-600 italic",
               )}>
-                {is3rd ? "Best 3rd" : (team?.shortName ?? "TBD")}
+                {is3rd ? "Best 3rd" : team?.shortName ?? "TBD"}
               </span>
               {isPicked && <Check className="w-3 h-3 text-emerald-400 flex-shrink-0" />}
             </button>
@@ -331,12 +524,18 @@ function BracketMatchCard({
   );
 }
 
-// ── Save CTA ───────────────────────────────────────────────────────────────────
+// ─── Save CTA ─────────────────────────────────────────────────────────────────
 
-function SaveCTA({ groupsDone, champion }: { groupsDone: number; champion: string | null }) {
+function SaveCTA({ groupsDone, thirdRankDone, champion }: {
+  groupsDone: number;
+  thirdRankDone: boolean;
+  champion: string | null;
+}) {
   const total = DEMO_GROUPS.length;
-  const pct = Math.round((groupsDone / total) * 100);
-  const ready = groupsDone === total && !!champion;
+  const steps = [groupsDone === total, thirdRankDone, !!champion];
+  const doneCount = steps.filter(Boolean).length;
+  const pct = Math.round((groupsDone / total) * 50 + (thirdRankDone ? 25 : 0) + (champion ? 25 : 0));
+  const ready = doneCount === 3;
   const championTeam = champion ? getTeamById(champion) : null;
 
   return (
@@ -350,11 +549,9 @@ function SaveCTA({ groupsDone, champion }: { groupsDone: number; champion: strin
         <>
           <div className="text-5xl mb-3">{championTeam?.flagEmoji ?? "🏆"}</div>
           <h3 className="text-2xl font-black text-white mb-1">Your picks are done!</h3>
-          {championTeam && (
-            <p className="text-emerald-400 font-bold mb-4">{championTeam.name} to win it all</p>
-          )}
+          {championTeam && <p className="text-emerald-400 font-bold mb-4">{championTeam.name} to win it all</p>}
           <p className="text-slate-400 mb-6 text-sm max-w-sm mx-auto">
-            Create a free account to lock them in, join pools, and track your score live as the tournament unfolds.
+            Create a free account to lock them in, join pools, and track your score live.
           </p>
           <Link href="/register?intent=save-picks">
             <button className="inline-flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-white font-black text-lg px-10 py-4 rounded-xl transition-all shadow-lg shadow-emerald-900/50 hover:scale-[1.02] active:scale-[0.98]">
@@ -367,42 +564,55 @@ function SaveCTA({ groupsDone, champion }: { groupsDone: number; champion: strin
         </>
       ) : (
         <>
-          <div className="mb-3">
+          <div className="mb-4">
             <div className="flex items-center justify-between text-sm mb-1.5">
-              <span className="text-slate-400">{groupsDone}/{total} groups ranked</span>
+              <span className="text-slate-400 text-sm">Overall progress</span>
               <span className={cn("font-bold", pct === 100 ? "text-emerald-400" : "text-slate-300")}>{pct}%</span>
             </div>
             <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full transition-all duration-500"
-                style={{ width: `${pct}%` }}
-              />
+              <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
             </div>
           </div>
-          <p className="text-slate-500 text-sm">
-            {groupsDone === 0 ? "Drag teams to rank each group, then build your bracket." :
-             groupsDone < total ? `${total - groupsDone} more group${total - groupsDone > 1 ? "s" : ""} to rank, then move to the Bracket tab.` :
-             !champion ? "Rank your groups done! Now head to the Bracket tab and pick your champion." :
-             ""}
-          </p>
+          <div className="flex items-center justify-center gap-6 text-xs text-slate-500">
+            <span className={cn("flex items-center gap-1", groupsDone === total && "text-emerald-400")}>
+              {groupsDone === total ? <Check className="w-3 h-3" /> : <span className="w-3 h-3 rounded-full border border-slate-600 inline-block" />}
+              Groups ({groupsDone}/{total})
+            </span>
+            <span className={cn("flex items-center gap-1", thirdRankDone && "text-emerald-400")}>
+              {thirdRankDone ? <Check className="w-3 h-3" /> : <span className="w-3 h-3 rounded-full border border-slate-600 inline-block" />}
+              3rd Place
+            </span>
+            <span className={cn("flex items-center gap-1", champion && "text-emerald-400")}>
+              {champion ? <Check className="w-3 h-3" /> : <span className="w-3 h-3 rounded-full border border-slate-600 inline-block" />}
+              Champion
+            </span>
+          </div>
         </>
       )}
     </div>
   );
 }
 
-// ── Main ───────────────────────────────────────────────────────────────────────
+// ─── Main ─────────────────────────────────────────────────────────────────────
 
 export function GuestPicksFlow() {
-  const { state, loaded, setGroupOrder, setBracketPick, reset } = useGuestState();
-  const [tab, setTab] = useState<"groups" | "bracket">("groups");
+  const { state, loaded, setGroupOrder, setThirdRank, setBracketPick, reset } = useGuestState();
+  const [tab, setTab] = useState<"groups" | "third" | "bracket">("groups");
 
   const groupsDone = DEMO_GROUPS.filter((g) => (state.groups[g.name]?.length ?? 0) === 4).length;
-  const totalGroupsDone = groupsDone === DEMO_GROUPS.length;
+  const allGroupsDone = groupsDone === DEMO_GROUPS.length;
+  const thirdRankDone = state.thirdRank.length >= 12;
   const champion = state.bracket["final-0"] ?? null;
-
-  // Count bracket picks
   const totalBracketPicks = Object.keys(state.bracket).length;
+
+  // Auto-populate thirdRank with default order when all groups are ranked
+  const prevAllGroupsDone = React.useRef(false);
+  useEffect(() => {
+    if (allGroupsDone && !prevAllGroupsDone.current && state.thirdRank.length === 0) {
+      setThirdRank(defaultThirdRank(state.groups));
+    }
+    prevAllGroupsDone.current = allGroupsDone;
+  }, [allGroupsDone, state.thirdRank.length, state.groups, setThirdRank]);
 
   if (!loaded) {
     return (
@@ -412,18 +622,24 @@ export function GuestPicksFlow() {
     );
   }
 
+  const tabs = [
+    { key: "groups" as const,  label: "① Groups",     done: allGroupsDone },
+    { key: "third" as const,   label: "② 3rd Place",  done: thirdRankDone },
+    { key: "bracket" as const, label: "③ Bracket",    done: !!champion },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* Header row */}
+      {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-2xl font-black text-white flex items-center gap-2">
             <Flame className="w-6 h-6 text-orange-400" />
             Make Your Picks
           </h2>
-          <p className="text-slate-400 text-sm mt-1">No sign-in needed · Your picks save automatically</p>
+          <p className="text-slate-400 text-sm mt-1">No sign-in needed · Saves automatically</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5 bg-slate-800 rounded-full px-3 py-1.5 border border-slate-700/50">
             <Star className="w-3.5 h-3.5 text-emerald-400" />
             <span className="text-sm font-bold text-white">{groupsDone}/12</span>
@@ -437,24 +653,19 @@ export function GuestPicksFlow() {
             </div>
           )}
           {(groupsDone > 0 || totalBracketPicks > 0) && (
-            <button onClick={reset} className="text-xs text-slate-500 hover:text-slate-300 underline">
-              Reset
-            </button>
+            <button onClick={reset} className="text-xs text-slate-500 hover:text-slate-300 underline">Reset</button>
           )}
         </div>
       </div>
 
       {/* Tabs */}
       <div className="flex border-b border-slate-700/50">
-        {[
-          { key: "groups" as const, label: "① Group Stage", done: totalGroupsDone },
-          { key: "bracket" as const, label: "② Bracket", done: !!champion },
-        ].map(({ key, label, done }) => (
+        {tabs.map(({ key, label, done }) => (
           <button
             key={key}
             onClick={() => setTab(key)}
             className={cn(
-              "px-5 py-3 text-sm font-bold transition-all border-b-2 -mb-px flex items-center gap-2",
+              "px-4 py-3 text-sm font-bold transition-all border-b-2 -mb-px flex items-center gap-1.5",
               tab === key
                 ? "border-emerald-500 text-emerald-400"
                 : "border-transparent text-slate-500 hover:text-slate-300",
@@ -468,7 +679,7 @@ export function GuestPicksFlow() {
 
       {/* ── Groups tab ── */}
       {tab === "groups" && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {DEMO_GROUPS.map((group) => (
               <GroupCard
@@ -479,19 +690,53 @@ export function GuestPicksFlow() {
               />
             ))}
           </div>
-
-          {/* Move to bracket CTA */}
           <div className="text-center pt-2">
+            <button
+              onClick={() => setTab("third")}
+              className={cn(
+                "inline-flex items-center gap-2 px-8 py-3.5 rounded-xl font-bold text-sm transition-all",
+                allGroupsDone
+                  ? "bg-emerald-500 hover:bg-emerald-400 text-white shadow-lg shadow-emerald-900/40 hover:scale-[1.02]"
+                  : "bg-slate-800 text-slate-400 border border-slate-700/50 cursor-default",
+              )}
+            >
+              {allGroupsDone
+                ? "Rank Third-Place Teams →"
+                : `Rank all 12 groups first (${groupsDone}/12)`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Third Place tab ── */}
+      {tab === "third" && (
+        <div className="space-y-5">
+          {!allGroupsDone && (
+            <div className="rounded-xl border border-amber-700/40 bg-amber-900/20 px-4 py-3 text-sm text-amber-300 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <span>Rank all 12 groups first to see the third-place teams. ({groupsDone}/12 done)</span>
+              <button onClick={() => setTab("groups")} className="ml-auto underline font-bold whitespace-nowrap">← Groups</button>
+            </div>
+          )}
+
+          {allGroupsDone && state.thirdRank.length > 0 && (
+            <ThirdPlaceRanker
+              thirdRank={state.thirdRank}
+              onReorder={setThirdRank}
+            />
+          )}
+
+          <div className="text-center">
             <button
               onClick={() => setTab("bracket")}
               className={cn(
                 "inline-flex items-center gap-2 px-8 py-3.5 rounded-xl font-bold text-sm transition-all",
-                totalGroupsDone
+                thirdRankDone
                   ? "bg-emerald-500 hover:bg-emerald-400 text-white shadow-lg shadow-emerald-900/40 hover:scale-[1.02]"
-                  : "bg-slate-800 text-slate-400 border border-slate-700/50",
+                  : "bg-slate-800 text-slate-400 border border-slate-700/50 cursor-default",
               )}
             >
-              {totalGroupsDone ? "Build Your Bracket →" : `Rank all 12 groups to unlock the bracket (${groupsDone}/12)`}
+              {thirdRankDone ? "Build Your Bracket →" : "Rank all 12 groups first"}
             </button>
           </div>
         </div>
@@ -499,12 +744,20 @@ export function GuestPicksFlow() {
 
       {/* ── Bracket tab ── */}
       {tab === "bracket" && (
-        <div className="space-y-6">
-          {!totalGroupsDone && (
+        <div className="space-y-5">
+          {!allGroupsDone && (
             <div className="rounded-xl border border-amber-700/40 bg-amber-900/20 px-4 py-3 text-sm text-amber-300 flex items-center gap-2">
-              <span>⚠️</span>
-              <span>Rank all 12 groups first to see your teams in the bracket. Groups done: {groupsDone}/12.</span>
-              <button onClick={() => setTab("groups")} className="ml-auto underline font-bold whitespace-nowrap">Go to Groups →</button>
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <span>Complete the Group Stage first to unlock the bracket.</span>
+              <button onClick={() => setTab("groups")} className="ml-auto underline font-bold">← Groups</button>
+            </div>
+          )}
+
+          {!thirdRankDone && allGroupsDone && (
+            <div className="rounded-xl border border-amber-700/40 bg-amber-900/20 px-4 py-3 text-sm text-amber-300 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <span>Rank the third-place teams to fill the bracket&apos;s 3rd-place slots.</span>
+              <button onClick={() => setTab("third")} className="ml-auto underline font-bold">← 3rd Place</button>
             </div>
           )}
 
@@ -512,25 +765,18 @@ export function GuestPicksFlow() {
           <div className="overflow-x-auto -mx-4 px-4 pb-4">
             <div className="flex gap-3 min-w-max items-start">
               {ROUNDS.map(({ key, label, count }, roundIdx) => {
-                // Cell height doubles each round so matches align properly
-                const BASE_HEIGHT = 88;
-                const cellHeight = BASE_HEIGHT * Math.pow(2, roundIdx);
-
+                const BASE = 88;
+                const cellHeight = BASE * Math.pow(2, roundIdx);
                 return (
                   <div key={key} className="flex flex-col flex-shrink-0">
-                    {/* Round label */}
                     <div className="text-center mb-3">
                       <span className={cn(
                         "text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full",
                         key === "final"
                           ? "bg-yellow-900/60 text-yellow-300 border border-yellow-700/40"
                           : "text-slate-400",
-                      )}>
-                        {label}
-                      </span>
+                      )}>{label}</span>
                     </div>
-
-                    {/* Match cards */}
                     <div>
                       {Array.from({ length: count }, (_, i) => (
                         <BracketMatchCard
@@ -547,43 +793,36 @@ export function GuestPicksFlow() {
                 );
               })}
 
-              {/* Champion display */}
-              {champion && (
-                <div className="flex flex-col flex-shrink-0">
-                  <div className="text-center mb-3">
-                    <span className="text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-900/60 text-emerald-300 border border-emerald-700/40">
-                      Champion
-                    </span>
+              {/* Champion column */}
+              {champion && (() => {
+                const team = getTeamById(champion);
+                return team ? (
+                  <div className="flex flex-col flex-shrink-0">
+                    <div className="text-center mb-3">
+                      <span className="text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-900/60 text-emerald-300 border border-emerald-700/40">
+                        Champion
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-center" style={{ height: 88 * Math.pow(2, 5) }}>
+                      <div className="flex flex-col items-center gap-3 p-6 rounded-2xl border border-yellow-500/50 bg-yellow-900/20 shadow-2xl shadow-yellow-900/30">
+                        <div className="text-6xl">{team.flagEmoji}</div>
+                        <Trophy className="w-8 h-8 text-yellow-400" />
+                        <div className="font-black text-yellow-300 text-lg text-center">{team.name}</div>
+                        <div className="text-yellow-600 text-xs">World Champion</div>
+                      </div>
+                    </div>
                   </div>
-                  <div
-                    className="flex items-center justify-center"
-                    style={{ height: 88 * Math.pow(2, 5) }}
-                  >
-                    {(() => {
-                      const team = getTeamById(champion);
-                      return team ? (
-                        <div className="flex flex-col items-center gap-3 p-6 rounded-2xl border border-yellow-500/50 bg-yellow-900/30 shadow-2xl shadow-yellow-900/30">
-                          <div className="text-6xl">{team.flagEmoji}</div>
-                          <Trophy className="w-8 h-8 text-yellow-400" />
-                          <div className="font-black text-yellow-300 text-lg">{team.name}</div>
-                          <div className="text-yellow-500/80 text-xs">Your Champion</div>
-                        </div>
-                      ) : null;
-                    })()}
-                  </div>
-                </div>
-              )}
+                ) : null;
+              })()}
             </div>
           </div>
-
           <p className="text-slate-500 text-xs text-center">
-            Click a team to pick them as the match winner. Winners advance to the next round.
+            Click a team to advance them · Winners cascade to the next round automatically
           </p>
         </div>
       )}
 
-      {/* Save CTA */}
-      <SaveCTA groupsDone={groupsDone} champion={champion} />
+      <SaveCTA groupsDone={groupsDone} thirdRankDone={thirdRankDone} champion={champion} />
 
       <p className="text-center text-slate-500 text-sm">
         Already have an account?{" "}
