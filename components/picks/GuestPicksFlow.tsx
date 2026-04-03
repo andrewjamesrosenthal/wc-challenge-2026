@@ -31,12 +31,25 @@ interface GuestState {
 
 const EMPTY: GuestState = { groups: {}, bracket: {} };
 
-// R32 matchups — from the actual 2026 WC bracket allocation
+// Official 2026 WC Round of 32 matchups (M73–M88 in order)
+// "1X"=1st group X, "2X"=2nd group X, "3rd"=best 3rd-place (TBD after group stage)
 const R32_SLOTS: [string, string][] = [
-  ["1A", "2C"], ["1B", "2D"], ["1C", "2A"], ["1D", "2B"],
-  ["1E", "2G"], ["1F", "2H"], ["1G", "2E"], ["1H", "2F"],
-  ["1I", "2K"], ["1J", "2L"], ["1K", "2I"], ["1L", "2J"],
-  ["3rd", "3rd"], ["3rd", "3rd"], ["3rd", "3rd"], ["3rd", "3rd"],
+  ["2A", "2B"],  // M73
+  ["1E", "3rd"], // M74
+  ["1F", "2C"],  // M75
+  ["1C", "2F"],  // M76
+  ["1I", "3rd"], // M77
+  ["2E", "2I"],  // M78
+  ["1A", "3rd"], // M79
+  ["1L", "3rd"], // M80
+  ["1D", "3rd"], // M81
+  ["1G", "3rd"], // M82
+  ["2K", "2L"],  // M83
+  ["1H", "2J"],  // M84
+  ["1B", "3rd"], // M85
+  ["1J", "2H"],  // M86
+  ["1K", "3rd"], // M87
+  ["2D", "2G"],  // M88
 ];
 
 const ROUNDS = [
@@ -72,7 +85,8 @@ function getMatchTeams(
 ): [DemoTeam | null, DemoTeam | null] {
   if (roundKey === "r32") {
     const [h, a] = R32_SLOTS[matchIdx];
-    return [slotToTeam(h, state.groups), slotToTeam(a, state.groups)];
+    // "3rd" slots are unknown until group stage resolves — return null
+    return [h === "3rd" ? null : slotToTeam(h, state.groups), a === "3rd" ? null : slotToTeam(a, state.groups)];
   }
   const prev = PREV_ROUND[roundKey];
   const homeId = state.bracket[`${prev}-${matchIdx * 2}`];
@@ -251,62 +265,68 @@ function BracketMatchCard({
   onPick: (round: string, idx: number, teamId: string) => void;
   cellHeight: number;
 }) {
-  const isThirdSlot = roundKey === "r32" && R32_SLOTS[matchIdx][0] === "3rd";
-  const [home, away] = isThirdSlot ? [null, null] : getMatchTeams(roundKey, matchIdx, state);
+  const slots = roundKey === "r32" ? R32_SLOTS[matchIdx] : null;
+  const hasThirdSlot = slots ? slots.includes("3rd") : false;
+  const [home, away] = getMatchTeams(roundKey, matchIdx, state);
   const pickedId = state.bracket[`${roundKey}-${matchIdx}`];
+
+  // For R32 matches with a 3rd-place slot, determine which side is "3rd"
+  const homeIs3rd = slots?.[0] === "3rd";
+  const awayIs3rd = slots?.[1] === "3rd";
+
+  const teams: Array<{ team: DemoTeam | null; is3rd: boolean }> = [
+    { team: home, is3rd: homeIs3rd },
+    { team: away, is3rd: awayIs3rd },
+  ];
 
   return (
     <div
       className="flex items-center justify-center"
       style={{ height: cellHeight }}
     >
-      {isThirdSlot ? (
-        <div className="w-40 rounded-lg border border-slate-700/30 bg-slate-800/30 overflow-hidden opacity-40">
-          <div className="text-center text-[9px] text-slate-500 py-1 bg-slate-800/50 font-bold uppercase tracking-wider">3rd Place</div>
-          <div className="py-2 text-center text-xs text-slate-600">TBD</div>
-          <div className="border-t border-slate-700/20 py-2 text-center text-xs text-slate-600">TBD</div>
-        </div>
-      ) : (
-        <div className={cn(
-          "w-40 rounded-lg border overflow-hidden transition-all",
-          pickedId ? "border-emerald-600/50 shadow-lg shadow-emerald-900/20" : "border-slate-700/40",
-          !home && !away ? "opacity-30" : "",
-        )}>
-          {[home, away].map((team, i) => {
-            const isPicked = !!team && pickedId === team.id;
-            const otherPicked = !!pickedId && !isPicked;
-            return (
-              <button
-                key={i}
-                disabled={!team || !!pickedId && isPicked}
-                onClick={() => team && onPick(roundKey, matchIdx, team.id)}
-                className={cn(
-                  "w-full flex items-center gap-2 px-2.5 py-2.5 text-left transition-all",
-                  i === 0 ? "border-b border-slate-700/30" : "",
-                  isPicked
-                    ? "bg-emerald-900/60"
+      <div className={cn(
+        "w-44 rounded-lg border overflow-hidden transition-all",
+        pickedId ? "border-emerald-600/50 shadow-lg shadow-emerald-900/20" : "border-slate-700/40",
+        !home && !away && !hasThirdSlot ? "opacity-30" : "",
+      )}>
+        {teams.map(({ team, is3rd }, i) => {
+          const isPicked = !!team && pickedId === team.id;
+          const otherPicked = !!pickedId && !isPicked && !is3rd;
+          return (
+            <button
+              key={i}
+              disabled={is3rd || !team}
+              onClick={() => team && !is3rd && onPick(roundKey, matchIdx, team.id)}
+              className={cn(
+                "w-full flex items-center gap-2 px-2.5 py-2.5 text-left transition-all",
+                i === 0 ? "border-b border-slate-700/30" : "",
+                isPicked
+                  ? "bg-emerald-900/60"
+                  : is3rd
+                    ? "bg-slate-900/40 cursor-default"
                     : otherPicked
                       ? "bg-slate-900/60 opacity-30"
                       : team
                         ? "bg-slate-800/70 hover:bg-slate-700/70 cursor-pointer"
                         : "bg-slate-800/30 cursor-default",
-                )}
-              >
-                <span className="text-base leading-none flex-shrink-0">
-                  {team?.flagEmoji ?? "🏳️"}
-                </span>
-                <span className={cn(
-                  "flex-1 text-[11px] font-bold truncate",
-                  isPicked ? "text-emerald-300" : team ? "text-slate-200" : "text-slate-600 italic",
-                )}>
-                  {team?.shortName ?? "TBD"}
-                </span>
-                {isPicked && <Check className="w-3 h-3 text-emerald-400 flex-shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+              )}
+            >
+              <span className="text-base leading-none flex-shrink-0">
+                {is3rd ? "❓" : (team?.flagEmoji ?? "🏳️")}
+              </span>
+              <span className={cn(
+                "flex-1 text-[11px] font-bold truncate",
+                isPicked ? "text-emerald-300" :
+                is3rd ? "text-slate-600 italic" :
+                team ? "text-slate-200" : "text-slate-600 italic",
+              )}>
+                {is3rd ? "Best 3rd" : (team?.shortName ?? "TBD")}
+              </span>
+              {isPicked && <Check className="w-3 h-3 text-emerald-400 flex-shrink-0" />}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

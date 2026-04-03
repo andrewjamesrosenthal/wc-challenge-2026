@@ -84,24 +84,25 @@ export const GROUP_NAMES = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K
  * Based on the FIFA 2026 WC bracket allocation rules.
  * This is a defensible approximation matching the official draw pots.
  */
+// Official 2026 WC R32 matchups M73–M88
+// "3rd-X" = best 3rd-place team allocated by FIFA's 495-row allocation table
 export const ROUND_OF_32_SLOTS: Array<[string, string]> = [
-  // Matches 1-16 (bracket left side → right side)
-  ["1A", "2C"],
-  ["1B", "2D"],
-  ["1C", "2A"],
-  ["1D", "2B"],
-  ["1E", "2G"],
-  ["1F", "2H"],
-  ["1G", "2E"],
-  ["1H", "2F"],
-  ["1I", "2K"],
-  ["1J", "2L"],
-  ["1K", "2I"],
-  ["1L", "2J"],
-  ["1A/B", "3rd-1"],
-  ["1C/D", "3rd-2"],
-  ["1E/F", "3rd-3"],
-  ["1G/H/I/J/K/L", "3rd-4"],
+  ["2A",  "2B"],    // M73
+  ["1E",  "3rd-1"], // M74 — 1E vs best 3rd (from A/B/C/D/F)
+  ["1F",  "2C"],    // M75
+  ["1C",  "2F"],    // M76
+  ["1I",  "3rd-2"], // M77 — 1I vs best 3rd (from C/D/F/G/H)
+  ["2E",  "2I"],    // M78
+  ["1A",  "3rd-3"], // M79 — 1A vs best 3rd (from C/E/F/H/I)
+  ["1L",  "3rd-4"], // M80 — 1L vs best 3rd (from E/H/I/J/K)
+  ["1D",  "3rd-5"], // M81 — 1D vs best 3rd (from B/E/F/I/J)
+  ["1G",  "3rd-6"], // M82 — 1G vs best 3rd (from A/E/H/I/J)
+  ["2K",  "2L"],    // M83
+  ["1H",  "2J"],    // M84
+  ["1B",  "3rd-7"], // M85 — 1B vs best 3rd (from E/F/G/I/J)
+  ["1J",  "2H"],    // M86
+  ["1K",  "3rd-8"], // M87 — 1K vs best 3rd (from D/E/I/J/L)
+  ["2D",  "2G"],    // M88
 ];
 
 /**
