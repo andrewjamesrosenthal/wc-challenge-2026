@@ -2,6 +2,7 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { Button } from "@/components/ui/button";
 import { Trophy, Users, Zap, Globe, ChevronRight, Star } from "lucide-react";
+import { GuestPicksFlow } from "@/components/picks/GuestPicksFlow";
 
 const features = [
   {
@@ -88,21 +89,37 @@ export default async function LandingPage() {
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link href={session ? "/entry/new" : "/register"}>
-              <Button size="lg" className="text-base px-8 h-14">
-                Make Your Picks
-                <ChevronRight className="w-5 h-5" />
-              </Button>
-            </Link>
-            <Link href={session ? "/pool" : "/register"}>
+            {session ? (
+              <Link href="/entry/new">
+                <Button size="lg" className="text-base px-8 h-14">
+                  Create Your Entry
+                  <ChevronRight className="w-5 h-5" />
+                </Button>
+              </Link>
+            ) : (
+              <a href="#picks">
+                <Button size="lg" className="text-base px-8 h-14">
+                  Make Your Picks — Free
+                  <ChevronRight className="w-5 h-5" />
+                </Button>
+              </a>
+            )}
+            <Link href="/pool">
               <Button size="lg" variant="outline" className="text-base px-8 h-14 bg-transparent border-slate-600 text-slate-300 hover:bg-white/10 hover:text-white">
-                Create a Pool
+                Browse Pools
               </Button>
             </Link>
           </div>
         </div>
       </div>
 
+      {/* Hero scroll hint */}
+      <div className="relative z-10 flex justify-center pb-8 -mt-16">
+        <div className="flex flex-col items-center gap-1 text-slate-500 text-xs animate-bounce">
+          <span>Scroll to make your picks</span>
+          <ChevronRight className="w-4 h-4 rotate-90" />
+        </div>
+      </div>
       {/* Stats bar */}
       <div className="bg-slate-800 border-y border-slate-700">
         <div className="max-w-7xl mx-auto px-6 py-6">
@@ -141,6 +158,27 @@ export default async function LandingPage() {
               <p className="text-slate-400 text-sm leading-relaxed">{f.desc}</p>
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* ── Interactive Picks Section ── */}
+      <div id="picks" className="border-t border-slate-800 bg-gradient-to-b from-slate-900 via-slate-900 to-emerald-950/30">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
+          {/* Section header */}
+          <div className="text-center mb-12">
+            <div className="inline-flex items-center gap-2 rounded-full bg-emerald-900/50 border border-emerald-700/40 px-4 py-1.5 text-sm text-emerald-300 mb-4">
+              <Star className="w-3 h-3" />
+              Try it right now — free, no sign-in required
+            </div>
+            <h2 className="text-4xl sm:text-5xl font-black text-white mb-4">
+              Who do <span className="text-emerald-400">you</span> got?
+            </h2>
+            <p className="text-slate-400 text-lg max-w-xl mx-auto">
+              Drag to rank each group. Pick your champion. Save when you&apos;re ready.
+            </p>
+          </div>
+
+          <GuestPicksFlow />
         </div>
       </div>
 
