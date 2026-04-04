@@ -68,18 +68,18 @@ export default async function DashboardPage() {
 
       {/* Tournament banner */}
       {tournament && (
-        <div className="mb-8 rounded-xl bg-gradient-to-r from-slate-900 to-emerald-900 p-6 text-white">
+        <div className="mb-8 rounded-xl bg-gradient-to-r from-sky-500 via-blue-500 to-sky-500 p-6 text-white shadow-lg shadow-blue-200/30">
           <div className="flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2 mb-2">
-                <Trophy className="w-5 h-5 text-emerald-400" />
-                <span className="text-emerald-400 font-semibold text-sm uppercase tracking-wide">
+                <Trophy className="w-5 h-5 text-white" />
+                <span className="text-white/90 font-semibold text-sm uppercase tracking-wide">
                   {tournament.status === "UPCOMING" ? "Coming Soon" : tournament.status}
                 </span>
               </div>
               <h2 className="text-xl font-bold">{tournament.name}</h2>
               {tournament.groupStageStartsAt && (
-                <p className="text-slate-300 text-sm mt-1">
+                <p className="text-white/80 text-sm mt-1">
                   Group stage begins:{" "}
                   {new Date(tournament.groupStageStartsAt).toLocaleDateString("en-US", {
                     month: "long",
@@ -90,7 +90,7 @@ export default async function DashboardPage() {
               )}
             </div>
             <Link href={`/tournament/${tournament.slug}`}>
-              <Button variant="outline" className="bg-transparent border-white/30 text-white hover:bg-white/10">
+              <Button variant="outline" className="bg-white/20 border-white/40 text-white hover:bg-white/30 backdrop-blur-sm">
                 View Tournament
                 <ArrowRight className="w-4 h-4" />
               </Button>
@@ -105,7 +105,7 @@ export default async function DashboardPage() {
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-slate-900">My Entries</h2>
             {session?.user && tournament && (
-              <Link href={`/entry/new?tournamentId=${tournament.id}`} className="text-sm text-emerald-600 hover:underline">
+              <Link href={`/entry/new?tournamentId=${tournament.id}`} className="text-sm text-amber-600 hover:text-amber-700 hover:underline">
                 + New Entry
               </Link>
             )}
@@ -150,7 +150,7 @@ export default async function DashboardPage() {
                         <div className="flex items-center gap-2 mb-1">
                           <Link
                             href={`/entry/${entry.id}`}
-                            className="font-semibold text-slate-900 hover:text-emerald-700 truncate"
+                            className="font-semibold text-slate-900 hover:text-amber-700 truncate"
                           >
                             {entry.name}
                           </Link>
@@ -210,7 +210,7 @@ export default async function DashboardPage() {
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-slate-900">My Pools</h2>
             {session?.user && (
-              <Link href="/pool/new" className="text-sm text-emerald-600 hover:underline">
+              <Link href="/pool/new" className="text-sm text-amber-600 hover:text-amber-700 hover:underline">
                 + Create Pool
               </Link>
             )}

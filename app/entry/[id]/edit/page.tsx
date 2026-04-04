@@ -276,7 +276,7 @@ export default function EntryEditPage({ params }: PageProps) {
             <div className="space-y-4">
               <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
                 <strong>Drag to rank teams 1–4 in each group.</strong> The top 2 advance automatically.
-                Third-place teams may advance — you&apos;ll rank them in the next step.
+                Third-place teams may advance - you&apos;ll rank them in the next step.
               </div>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {groups.map((g) => {

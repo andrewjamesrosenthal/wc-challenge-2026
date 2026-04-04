@@ -1,95 +1,32 @@
-import { prisma } from "@/lib/db";
-import { auth } from "@/auth";
-import { notFound } from "next/navigation";
+import { Trophy, ArrowLeft } from "lucide-react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { Navbar } from "@/components/layout/Navbar";
-import { LeaderboardTable } from "@/components/leaderboard/LeaderboardTable";
-import { Trophy } from "lucide-react";
 
-interface PageProps {
-  params: Promise<{ id: string }>;
-  searchParams: Promise<{ page?: string }>;
-}
-
-export default async function GlobalLeaderboardPage({ params, searchParams }: PageProps) {
-  const { id } = await params;
-  const sp = await searchParams;
-  const page = Math.max(1, parseInt(sp.page ?? "1"));
-  const limit = 50;
-  const offset = (page - 1) * limit;
-
-  const session = await auth();
-
-  const tournament = await prisma.tournament.findFirst({
-    where: { OR: [{ id }, { slug: id }], deletedAt: null },
-    select: { id: true, name: true, slug: true },
-  });
-
-  if (!tournament) notFound();
-
-  const [entries, total] = await Promise.all([
-    prisma.entry.findMany({
-      where: { tournamentId: tournament.id, deletedAt: null, status: { not: "DRAFT" } },
-      include: {
-        user: { select: { id: true, name: true, image: true } },
-      },
-      orderBy: [{ totalScore: "desc" }, { correctPicks: "desc" }],
-      skip: offset,
-      take: limit,
-    }),
-    prisma.entry.count({
-      where: { tournamentId: tournament.id, deletedAt: null, status: { not: "DRAFT" } },
-    }),
-  ]);
-
-  const rows = entries.map((e, idx) => ({
-    rank: offset + idx + 1,
-    userId: e.userId,
-    userName: e.user.name ?? "Anonymous",
-    userImage: e.user.image,
-    entryId: e.id,
-    entryName: e.name,
-    totalScore: e.totalScore,
-    correctPicks: e.correctPicks,
-    maxPossible: e.maxPossible,
-  }));
-
-  const pages = Math.ceil(total / limit);
-
+export default function GlobalLeaderboardPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
+    <div className="min-h-screen flex flex-col bg-[#f8fafb]">
       <Navbar />
-      <div className="max-w-5xl mx-auto px-4 py-8 w-full">
-        <div className="flex items-center gap-2 mb-8">
-          <Trophy className="w-6 h-6 text-emerald-600" />
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Global Leaderboard</h1>
-            <p className="text-slate-500 text-sm">{tournament.name} · {total} entries</p>
-          </div>
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center">
+        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-100 mb-6">
+          <Trophy className="w-8 h-8 text-amber-600" />
         </div>
-
-        <LeaderboardTable
-          rows={rows}
-          currentUserId={session?.user?.id}
-        />
-
-        {/* Pagination */}
-        {pages > 1 && (
-          <div className="flex justify-center gap-2 mt-6">
-            {Array.from({ length: Math.min(pages, 10) }, (_, i) => (
-              <a
-                key={i + 1}
-                href={`?page=${i + 1}`}
-                className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
-                  page === i + 1
-                    ? "bg-emerald-600 text-white"
-                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {i + 1}
-              </a>
-            ))}
-          </div>
-        )}
+        <h1 className="text-3xl font-black text-slate-900 mb-3">Global Leaderboard</h1>
+        <p className="text-slate-500 text-lg mb-2">Coming soon</p>
+        <p className="text-slate-400 text-sm max-w-md mx-auto mb-8">
+          Rankings will appear here once the tournament begins and scores start rolling in.
+        </p>
+        <div className="flex gap-3 justify-center">
+          <Link href="/dashboard">
+            <Button variant="outline">
+              <ArrowLeft className="w-4 h-4" />
+              Dashboard
+            </Button>
+          </Link>
+          <Link href="/entry/new">
+            <Button>Make Your Picks</Button>
+          </Link>
+        </div>
       </div>
     </div>
   );

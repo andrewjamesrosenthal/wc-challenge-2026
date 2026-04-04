@@ -1,6 +1,6 @@
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #f8fafb;
+  --foreground: #1a1a2e;
 }
 
 body {
@@ -16,16 +16,16 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #fef9f0;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #f0c674;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #e6a830;
 }
 
 /* Line clamp */

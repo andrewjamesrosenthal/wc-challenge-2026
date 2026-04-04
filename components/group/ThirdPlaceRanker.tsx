@@ -92,7 +92,7 @@ function SortableThirdRow({
         {team.flagEmoji && <span className="text-xl leading-none">{team.flagEmoji}</span>}
         <div>
           <p className="font-semibold text-slate-900 text-sm">{team.teamName}</p>
-          <p className="text-xs text-slate-500">Group {team.groupName} — 3rd place</p>
+          <p className="text-xs text-slate-500">Group {team.groupName} - 3rd place</p>
         </div>
       </div>
 
@@ -156,7 +156,7 @@ export function ThirdPlaceRanker({
               {rank === 9 && (
                 <div className="flex items-center gap-2 py-2">
                   <div className="flex-1 h-px bg-red-300" />
-                  <span className="text-xs font-semibold text-red-500 uppercase tracking-wide">Cutoff — eliminated below</span>
+                  <span className="text-xs font-semibold text-red-500 uppercase tracking-wide">Cutoff - eliminated below</span>
                   <div className="flex-1 h-px bg-red-300" />
                 </div>
               )}
@@ -181,7 +181,7 @@ export function ThirdPlaceRanker({
                     <div className="flex items-center gap-2 py-2">
                       <div className="flex-1 h-px bg-red-300" />
                       <span className="text-xs font-semibold text-red-500 uppercase tracking-wide">
-                        Cutoff — eliminated below
+                        Cutoff - eliminated below
                       </span>
                       <div className="flex-1 h-px bg-red-300" />
                     </div>
