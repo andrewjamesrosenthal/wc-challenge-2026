@@ -432,43 +432,34 @@ function ThirdPlaceRanker({ thirdRank, onReorder }: {
         <p className="text-sky-100 text-xs mt-0.5">Drag to rank · Top 8 advance to the bracket</p>
       </div>
 
-      <div className="divide-y divide-slate-200">
-        {/* Advances zone */}
-        <div className="p-3 space-y-1.5">
-          <div className="flex items-center gap-2 mb-2">
-            <div className="h-px flex-1 bg-emerald-200" />
-            <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest px-2">Top 8 Advance</span>
-            <div className="h-px flex-1 bg-emerald-200" />
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={teams.map(t => t.id)} strategy={verticalListSortingStrategy}>
+          <div className="p-3 space-y-1.5">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="h-px flex-1 bg-emerald-200" />
+              <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest px-2">Top 8 Advance</span>
+              <div className="h-px flex-1 bg-emerald-200" />
+            </div>
+            {teams.slice(0, 8).map((t, i) => (
+              <SortableThirdRow key={t.id} team={t} rank={i + 1} />
+            ))}
           </div>
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-            <SortableContext items={teams.map(t => t.id)} strategy={verticalListSortingStrategy}>
-              {teams.slice(0, 8).map((t, i) => (
-                <SortableThirdRow key={t.id} team={t} rank={i + 1} />
-              ))}
-            </SortableContext>
-          </DndContext>
-        </div>
 
-        {/* Divider */}
-        <div className="px-4 py-2 bg-red-50">
-          <div className="flex items-center gap-2">
-            <div className="h-px flex-1 bg-red-200" />
-            <span className="text-[10px] font-black text-red-500 uppercase tracking-widest px-2">Eliminated - Bottom 4</span>
-            <div className="h-px flex-1 bg-red-200" />
+          <div className="px-4 py-2 bg-red-50">
+            <div className="flex items-center gap-2">
+              <div className="h-px flex-1 bg-red-200" />
+              <span className="text-[10px] font-black text-red-500 uppercase tracking-widest px-2">Eliminated - Bottom 4</span>
+              <div className="h-px flex-1 bg-red-200" />
+            </div>
           </div>
-        </div>
 
-        {/* Eliminated zone */}
-        <div className="p-3 space-y-1.5">
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-            <SortableContext items={teams.map(t => t.id)} strategy={verticalListSortingStrategy}>
-              {teams.slice(8).map((t, i) => (
-                <SortableThirdRow key={t.id} team={t} rank={i + 9} />
-              ))}
-            </SortableContext>
-          </DndContext>
-        </div>
-      </div>
+          <div className="p-3 space-y-1.5">
+            {teams.slice(8).map((t, i) => (
+              <SortableThirdRow key={t.id} team={t} rank={i + 9} />
+            ))}
+          </div>
+        </SortableContext>
+      </DndContext>
     </div>
   );
 }
